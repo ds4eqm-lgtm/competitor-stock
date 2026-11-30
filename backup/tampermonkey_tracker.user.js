@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         스마트스토어 판매량 추적기
 // @namespace    competitor-stock-tracker
-// @version      5.5
+// @version      5.6
 // @description  상품페이지가 스스로 불러오는 옵션별 재고 데이터를 읽어서 옵션 단위로 판매추정을 깃허브에 자동 기록
 // @match        https://smartstore.naver.com/*/products/*
 // @match        https://brand.naver.com/*/products/*
@@ -336,10 +336,10 @@
       const ts = Object.keys(rec).sort();
       for (let i = 1; i < ts.length; i++) {
         const d = rec[ts[i - 1]] - rec[ts[i]];
-        if (d > 0 && isBig(key, d, DETECT.BIG_DROP)) {
+        if (d > 0 && (d >= 500 || isBig(key, d, DETECT.BIG_DROP))) { // 한 번 조회 사이 500개 이상 줄면 판매 아님
           (out[key] = out[key] || {})[ts[i]] = {
             d,
-            why: [`${rec[ts[i - 1]].toLocaleString()}개에서 ${rec[ts[i]].toLocaleString()}개로 한 번에 ${d.toLocaleString()}개 줄어듦 (${DETECT.BIG_DROP}박스 또는 m 이상)`],
+            why: [`${rec[ts[i - 1]].toLocaleString()}개에서 ${rec[ts[i]].toLocaleString()}개로 한 번에 ${d.toLocaleString()}개 줄어듦 (${d >= 500 ? '한 번 조회에 500개 이상' : `${DETECT.BIG_DROP}박스 또는 m 이상`})`],
           };
         }
       }

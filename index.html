@@ -214,7 +214,7 @@
         토·일·공휴일 판매량은 다음 근무일 1타임에 합쳐져요. 17시가 지나면 다음 근무일이 진행중이 돼요.<br>
         빨간 '진행중'은 아직 마감 전이라 계속 늘어나는 날이에요.<br>
         스토어 이름표와 아래 표 스토어명 앞 파란 '▲'는 재고가 한 번에 200박스(장판은 200m) 이상 늘어난 곳이에요 (입고 또는 사람이 숫자를 늘림, 판매량에는 영향 없음).<br>
-        주황 '!'는 한 번에 200박스(장판은 200m) 이상 줄어서 사람이 재고를 직접 고친 것으로 의심되는 곳이에요. 합계에서 빠져 있고, 표에서 줄을 눌러 판매로 인정하면 다시 들어가요.<br>
+        주황 '!'는 한 번 조회 사이에 500개 이상, 또는 200박스(장판은 200m) 이상 줄어서 사람이 재고를 직접 고친 것으로 의심되는 곳이에요. 합계에서 빠져 있고, 표에서 줄을 눌러 판매로 인정하면 다시 들어가요.<br>
         시간별 기록의 노란색 칸은 10분 조회(도든 등)로 들어온 기록이에요. 표 맨 오른쪽 최근확인은 가장 최근에 조회한 시각이고, 그 조회에서 수량이 바뀌었을 때만 노란색이에요.<br>
         초록 금액은 그날 추정 매출이에요 (판매 수량 × 그날 상품 페이지 할인가).
       </div>
@@ -266,7 +266,7 @@
             <th data-key="price" class="num">단가</th>
             <th data-key="s" class="num" id="hS">전체 판매</th>
             <th data-key="rev" class="num" id="hRev">매출</th>
-            <th data-key="inc" class="num" id="hInc">입고<br><span class="th-sub">1회 1,000개 이상 제외</span></th>
+            <th data-key="inc" class="num" id="hInc">입고<br><span class="th-sub">1회 500개 이상 제외</span></th>
             <th data-key="t1" class="num" id="hT1">1타임 아침물량<br><span class="th-sub">17시~07시 조회</span></th>
             <th data-key="t2" class="num" id="hT2">2타임 오후물량<br><span class="th-sub">08시~16시 조회</span></th>
             <th data-key="k" class="num" id="stockHead">마감 재고</th>
@@ -821,6 +821,7 @@ function fmtDT(d) {
 const DETECT = {
   // 전체 판매 칸과 같은 단위(박스 또는 m)로 비교
   BIG_DROP: 200, // 한 번(보통 1시간) 사이에 이 양 이상 줄면 사람이 재고를 직접 고친 것으로 의심
+
   BIG_RISE: 200, // 한 번에 이 양 이상 늘면 '재고 대량 증가'로 표시 (입고 또는 사람이 숫자를 늘린 것, 판매량에는 영향 없음)
 };
 const isBig = (key, n, lim) => toBox(key, n) >= lim;
@@ -828,6 +829,7 @@ const detectNote = (key, lim) => `${lim}${unitLabel(key)} 이상`;
 
 // 전체 기록에서 수동변경 의심 감소를 찾음
 // 결과: { 옵션키: { 시간키: { d: 감소량, why: [이유...] } } }
+const DROP_RAW = 500; // 한 번 조회 사이 이 개수 이상 줄면 판매로 안 봄
 function detectSuspicious(history) {
   const out = {};
   Object.keys(history).forEach((key) => {
@@ -835,10 +837,11 @@ function detectSuspicious(history) {
     const ts = Object.keys(rec).sort();
     for (let i = 1; i < ts.length; i++) {
       const d = rec[ts[i - 1]] - rec[ts[i]];
-      if (d > 0 && isBig(key, d, DETECT.BIG_DROP)) {
+      // 한 번 조회 사이에 500개 이상, 또는 200박스(200m) 이상 줄면 판매가 아니라 재고를 고친 것으로 봄
+      if (d > 0 && (d >= DROP_RAW || isBig(key, d, DETECT.BIG_DROP))) {
         (out[key] = out[key] || {})[ts[i]] = {
           d,
-          why: [`${rec[ts[i - 1]].toLocaleString()}개에서 ${rec[ts[i]].toLocaleString()}개로 한 번에 ${fmtQty(key, d)} 줄어듦 (${detectNote(key, DETECT.BIG_DROP)})`],
+          why: [`${rec[ts[i - 1]].toLocaleString()}개에서 ${rec[ts[i]].toLocaleString()}개로 한 번에 ${fmtQty(key, d)} 줄어듦 (${d >= DROP_RAW ? `한 번 조회에 ${DROP_RAW}개 이상` : detectNote(key, DETECT.BIG_DROP)})`],
         };
       }
     }
@@ -1347,14 +1350,14 @@ function incOf(key, day) {
   for (let i = Math.max(1, lo); i < es.length; i++) {
     if (es[i].dt > end || es[i].dt > now) break;
     const d = es[i].v - es[i - 1].v;
-    // 한 번 조회에 1,000개 이상 늘어난 건 판매자가 재고 숫자를 고친 것으로 보고 입고에서 뺌
+    // 한 번 조회에 500개 이상 늘어난 건 판매자가 재고 숫자를 고친 것으로 보고 입고에서 뺌
     if (d > 0) { if (d >= INC_SKIP) big += d; else inc += d; }
   }
   incBigCache[ck] = big;
   return (incCache[ck] = inc);
 }
-// 입고에서 뺀 큰 증가 (한 번에 1,000개 이상)
-const INC_SKIP = 1000;
+// 입고에서 뺀 큰 증가 (한 번에 500개 이상)
+const INC_SKIP = 500;
 const incBigCache = {};
 const incBigOf = (key, day) => (incOf(key, day) == null ? 0 : incBigCache[key + '|' + day] || 0);
 const incCell = (key, inc) => (inc == null ? '<span class="small">…</span>' : inc > 0 ? `<span style="color:#2563eb;font-weight:700">+${fmtNum(toBox(key, inc))}${unitLabel(key)}</span>` : '<span class="small">-</span>');
@@ -1580,7 +1583,7 @@ function renderRangeTable() {
   let won = 0, miss = 0;
   const totInc = {};
   rows.forEach((r) => { const lb = unitLabel(r.keys[0]); tot[lb] = (tot[lb] || 0) + r.s; totInc[lb] = (totInc[lb] || 0) + (r.inc || 0); won += r.rev; miss += r.miss; });
-  document.getElementById('rgTotal').innerHTML = `<div class="rg-total"><span>기간 판매 <b>${fmtSums(tot)}</b></span><span>기간 매출 <b>${fmtWonFull(won)}</b></span><span>일평균 매출 <b>${n ? fmtWonFull(won / n) : '0원'}</b></span><span title="한 번 조회에 1,000개 이상 늘어난 건 판매자가 재고 숫자를 고친 것으로 보고 입고에서 뺐어요">기간 입고 <b style="color:#2563eb">+${fmtSums(totInc)}</b> <span class="small">(1회 1,000개 이상 증가 제외)</span></span>${miss ? `<span class="calc-warn">단가 없는 판매 ${miss}건 제외</span>` : ''}</div>`;
+  document.getElementById('rgTotal').innerHTML = `<div class="rg-total"><span>기간 판매 <b>${fmtSums(tot)}</b></span><span>기간 매출 <b>${fmtWonFull(won)}</b></span><span>일평균 매출 <b>${n ? fmtWonFull(won / n) : '0원'}</b></span><span title="한 번 조회에 500개 이상 늘어난 건 판매자가 재고 숫자를 고친 것으로 보고 입고에서 뺐어요">기간 입고 <b style="color:#2563eb">+${fmtSums(totInc)}</b> <span class="small">(1회 500개 이상 증가 제외)</span></span>${miss ? `<span class="calc-warn">단가 없는 판매 ${miss}건 제외</span>` : ''}</div>`;
   document.getElementById('count').innerHTML = `${rows.length}개 ${rangeGroup === 'link' ? '링크' : '옵션'} 표시중` +
     (sortKey !== 'site' ? ' · <a href="#" id="siteSort">사이트 순서로 되돌리기</a>' : ' · 사이트 순서 · 제목을 누르면 정렬돼요 (기간 매출 순 추천)');
   const ss = document.getElementById('siteSort');
