@@ -2562,7 +2562,7 @@ async function loadData(isRefresh) {
   const lagH = maxTs ? (Date.now() - toDate(maxTs).getTime()) / 3600000 : 0;
   const fineLagM = fineTs ? (Date.now() - toDate(fineTs).getTime()) / 60000 : 0;
   document.getElementById('updated').textContent = maxTs
-    ? `전체 조회 최근: ${maxTs.replace('T', ' ')}${fineTs ? `  ·  ${fineStore || '10분'} 10분 조회 최근: ${fineTs.replace('T', ' ')}` : ''}  ·  출처: ${sourceLabel}${lagH > 3 ? '  ·  3시간 넘게 새 기록 없음, 관리용 컴퓨터 자동조회 확인 필요' : ''}${fineTs && fineLagM > 40 ? `  ·  ${fineStore || ''} 10분 조회가 40분 넘게 멈춤` : ''}`
+    ? `전체 조회 최근: ${maxTs.replace('T', ' ')}${fineTs && fineLagM <= 180 ? `  ·  ${fineStore || '10분'} 10분 조회 최근: ${fineTs.replace('T', ' ')}` : ''}  ·  출처: ${sourceLabel}${lagH > 3 ? '  ·  3시간 넘게 새 기록 없음, 관리용 컴퓨터 자동조회 확인 필요' : ''}`
     : '데이터 없음';
 
   const now = new Date();
