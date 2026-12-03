@@ -10,6 +10,7 @@ REPEAT_MIN = 180       # 고장이 계속되면 이 간격(분)마다 다시 알
 WINDOW_MIN = 35        # 반복 알림 판정 폭 (30분마다 도는 감시 주기보다 조금 크게)
 
 SITES = [("네이버", "data"), ("오늘의집", "ohouse/data")]
+FINE_OFF = {"네이버"}  # 네이버 도든 10분 조회는 2026-12-02부터 끔
 
 
 def to_dt(s):
@@ -110,7 +111,7 @@ def main():
             except Exception as e:
                 print(name, "상품 수 점검 실패", e)
         fine, store = fine_meta(f"{base}/history_fine.json")
-        if fine:
+        if fine and name not in FINE_OFF:
             # 새벽 0시~6시는 10분 조회를 쉬는 시간이라 6시부터 센다
             start = now.replace(hour=6, minute=0, second=0, microsecond=0)
             if now.hour < 6:

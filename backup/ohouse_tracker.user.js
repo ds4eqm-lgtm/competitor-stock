@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         오늘의집 판매량 추적기
 // @namespace    ohouse-stock-tracker
-// @version      1.9
+// @version      2.0
 // @description  오늘의집 상품 옵션별 재고를 매시간 읽어서 판매추정을 깃허브 ohouse 폴더에 기록 (네이버용 추적기와 따로 동작)
 // @match        https://store.ohou.se/*
 // @match        https://ds4eqm-lgtm.github.io/competitor-stock/ohouse/*
@@ -13,6 +13,7 @@
 // @grant        GM_deleteValue
 // @connect      api.github.com
 // @connect      store.ohou.se
+// @connect      ntfy.sh
 // @run-at       document-start
 // @updateURL    https://raw.githubusercontent.com/ds4eqm-lgtm/competitor-stock/main/backup/ohouse_tracker.user.js
 // @downloadURL  https://raw.githubusercontent.com/ds4eqm-lgtm/competitor-stock/main/backup/ohouse_tracker.user.js
@@ -33,6 +34,31 @@
   const GITHUB_REPO = "competitor-stock";
   // ---------------------------------------------------------------
   const DIR = 'ohouse/'; // 오늘의집 파일은 저장소 ohouse 폴더에만 씀 (네이버 데이터는 안 건드림)
+
+  // ---------------- 휴대폰 알림 (2.0, 네이버 추적기와 같은 ntfy 알림 이름) ----------------
+  // 알림 이름은 수집 PC에서 오늘의집 대시보드를 한 번 열면 네이버 추적기가 넘겨줘서 저장됨
+  const ntfyTopic = () => { try { return GM_getValue('saved_ntfy_topic', '') || ''; } catch (e) { return ''; } };
+  function notifyPhone(title, message, onceKey, gapMs) {
+    return new Promise((resolve) => {
+      const topic = ntfyTopic();
+      if (!topic) { resolve(false); return; }
+      if (onceKey) {
+        try {
+          const last = GM_getValue('alert_at_' + onceKey, 0) || 0;
+          if (Date.now() - last < (gapMs || 3600000)) { resolve(false); return; }
+          GM_setValue('alert_at_' + onceKey, Date.now());
+        } catch (e) { /* 무시 */ }
+      }
+      try {
+        GM_xmlhttpRequest({
+          method: 'POST', url: 'https://ntfy.sh/', headers: { 'Content-Type': 'application/json' },
+          data: JSON.stringify({ topic, title, message, priority: 5, tags: ['warning'] }), timeout: 8000,
+          onload: (r) => resolve(r.status >= 200 && r.status < 300), onerror: () => resolve(false), ontimeout: () => resolve(false),
+        });
+      } catch (e) { resolve(false); }
+    });
+  }
+  const hmNow = () => { const d = new Date(); return `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
 
   const DAY_START_HOUR = 7;
   const SPLIT_HOUR = 16;
@@ -564,19 +590,22 @@
       const now = new Date();
       const today = ymd(now);
       const nowKey = `${today}T${pad(now.getHours())}:00`;
-      let fail = 0, failRow = 0, unlimited = 0, skippedAll = 0;
+      let fail = 0, failRow = 0, unlimited = 0, skippedAll = 0, stopped = false, okRead = 0;
+      const failList = [];
       for (let i = 0; i < list.length; i++) {
         const p = list[i];
         say(`재고 읽는 중 ${i + 1}/${list.length}`);
-        let data = null;
+        let data = null, why = '';
         for (let tr = 0; tr < 2 && !data; tr++) {
-          try { data = await fetchOptions(p.pid); } catch (e) { if (tr === 0) await sleep(5000); }
+          try { data = await fetchOptions(p.pid); } catch (e) { why = String((e && e.message) || e); if (tr === 0) await sleep(5000); }
         }
         if (!data) {
           fail++; failRow++;
-          if (failRow >= 5) { say('5개 연속 실패, 오늘의집이 막은 것 같아서 이번 조회는 멈춰요'); break; }
+          failList.push({ pid: p.pid, why: why || '응답 없음' });
+          if (failRow >= 5) { stopped = true; say('5개 연속 실패, 오늘의집이 막은 것 같아서 이번 조회는 멈춰요'); break; }
         } else {
           failRow = 0;
+          okRead++;
           const r = toEntry(p.pid, data, nowKey, today);
           unlimited += r.unlimited;
           if (r.entry.options.length) GM_setValue(`ohp_${p.pid}_${nowKey}`, r.entry);
@@ -589,12 +618,22 @@
       const keys = GM_listValues().filter((k) => k.startsWith('ohp_'));
       const entries = keys.map((k) => GM_getValue(k)).filter(Boolean);
       const note = `${unlimited ? `\n재고 무제한(-1) 옵션 ${unlimited}개는 제외` : ''}${skippedAll ? `\n전 옵션 무제한이라 뺀 상품 ${skippedAll}개` : ''}${fail ? `\n못 읽은 상품 ${fail}개` : ''}`;
+      // 못 읽은 상품이 3개 이상이거나 중간에 멈췄으면 휴대폰 알림
+      if (fail >= 3 || stopped) {
+        const cnt = {};
+        failList.forEach((x) => { const k = /status 4(03|29)/.test(x.why) ? '오늘의집이 막음 (' + x.why + ')' : /status 404/.test(x.why) ? '상품 없음 (판매종료·삭제)' : /status 5/.test(x.why) ? '오늘의집 서버 오류 (' + x.why + ')' : /timeout|network|Failed to fetch/i.test(x.why) ? '인터넷 연결 문제' : x.why; cnt[k] = (cnt[k] || 0) + 1; });
+        const lines = [`${list.length}개 중 ${okRead}개 성공, ${fail}개 실패${stopped ? `, ${list.length - okRead - fail}개는 못 해봄 (5개 연속 실패로 중간에 멈춤)` : ''}`];
+        Object.entries(cnt).forEach(([k, n]) => lines.push(`· ${k} ${n}개`));
+        failList.slice(0, 5).forEach((x) => lines.push(`  store.ohou.se/goods/${x.pid}`));
+        notifyPhone(stopped ? '오늘의집 조회 멈춤' : '오늘의집 조회 문제', `${hmNow()} 매시 조회\n${lines.join('\n')}`);
+      }
       if (!entries.length) {
         say('올릴 결과 없음' + note);
       } else {
         let ci = { info: {}, login: true };
         try { ci = await readCouponInfo(entries, (t) => say(t + note)); } catch (e) { /* 쿠폰 정보 없이 계속 */ }
         const note2 = note + (ci.login ? '' : '\n쿠폰 종료일은 오늘의집 로그인이 돼 있어야 읽혀요 (이 크롬에서 오늘의집 로그인 필요)');
+        if (!ci.login) notifyPhone('오늘의집 로그인 풀림', `${hmNow()} 수집 PC 크롬의 오늘의집 로그인이 풀려서 쿠폰 이름, 종료일을 못 읽어요. 재고, 판매량 조회는 계속 돼요. 수집 PC에서 오늘의집 로그인해 주세요.`, 'oh_login', 6 * 3600000);
         say(`${entries.length}개 상품 깃허브에 올리는 중...` + note2);
         let ok = false, lastErr = '';
         for (let attempt = 1; attempt <= 3 && !ok; attempt++) {
@@ -607,6 +646,7 @@
         if (!ok) {
           box.style.background = '#b91c1c';
           say(`업로드 실패. 결과는 보관했다가 다음 조회 때 같이 올려요. 이 화면을 캡처해서 보내주세요.\n${lastErr}`);
+          notifyPhone('오늘의집 업로드 실패', `${hmNow()} 오늘의집 조회 결과를 깃허브에 못 올렸어요: ${String(lastErr).slice(0, 120)}\n결과는 보관했다가 다음 조회 때 다시 올려요.`);
           GM_setValue('oh_lock', 0);
           closeLater(600000);
           return;
@@ -619,6 +659,7 @@
     } catch (e) {
       box.style.background = '#b91c1c';
       say(`오류: ${(e && e.message) || e}\n이 화면을 캡처해서 보내주세요.`);
+      notifyPhone('오늘의집 조회 오류', `${hmNow()} 매시 조회가 오류로 멈췄어요: ${String((e && e.message) || e).slice(0, 150)}`, 'oh_err', 3600000);
       GM_setValue('oh_lock', 0);
       closeLater(600000);
     }
@@ -659,6 +700,7 @@
         }
         if (!data) fail++;
         else {
+          // (10분 조회 실패는 아래에서 모아서 알림)
           const r = toEntry(pids[i], data, nowKey, today);
           if (r.entry.options.length) GM_setValue(`ohf_${pids[i]}_${nowKey}`, r.entry);
         }
@@ -694,11 +736,13 @@
         keys.forEach((k) => GM_deleteValue(k));
         say(`${pids.length}개 링크 업로드 완료${fail ? `\n못 읽은 링크 ${fail}개` : ''}`);
       }
+      if (pids.length && fail >= Math.max(2, Math.ceil(pids.length / 2))) notifyPhone('오늘의집 10분 조회 문제', `${hmNow()} ${FINE_STORES.join(', ')} 10분 조회에서 ${pids.length}개 중 ${fail}개를 못 읽었어요.`, 'oh_fine_fail', 3600000);
       GM_setValue('oh_fine_lock', 0);
       closeLater(fail ? 30000 : 4000);
     } catch (e) {
       box.style.background = '#b91c1c';
       say(`오류: ${(e && e.message) || e}\n결과는 보관했다가 다음 10분 조회 때 같이 올려요.`);
+      notifyPhone('오늘의집 10분 조회 오류', `${hmNow()} ${String((e && e.message) || e).slice(0, 150)}`, 'oh_fine_err', 3600000);
       GM_setValue('oh_fine_lock', 0);
       closeLater(120000);
     }
@@ -724,8 +768,10 @@
     const reply = (msg) => window.postMessage(Object.assign({ from: 'oh-tracker' }, msg), '*');
     window.addEventListener('message', async (ev) => {
       const m = ev.data;
+      // 네이버 추적기가 넘겨주는 휴대폰 알림 이름 저장
+      if (m && m.from === 'cs-tracker' && m.type === 'ntfyTopic' && m.topic) { try { if (GM_getValue('saved_ntfy_topic', '') !== m.topic) GM_setValue('saved_ntfy_topic', String(m.topic)); } catch (e) { /* 무시 */ } return; }
       if (!m || m.from !== 'oh-dashboard') return;
-      if (m.type === 'ping') { reply({ type: 'pong', token: GITHUB_TOKEN, trackerVersion: '1.8' }); return; }
+      if (m.type === 'ping') { reply({ type: 'pong', token: GITHUB_TOKEN, trackerVersion: '2.0', hasTopic: !!ntfyTopic() }); return; }
       if (m.type === 'setSecrets') {
         try {
           const t = String(m.token || '').trim();

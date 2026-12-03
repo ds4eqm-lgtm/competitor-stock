@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         스마트스토어 판매량 추적기
 // @namespace    competitor-stock-tracker
-// @version      5.6
+// @version      5.7
 // @description  상품페이지가 스스로 불러오는 옵션별 재고 데이터를 읽어서 옵션 단위로 판매추정을 깃허브에 자동 기록
 // @match        https://smartstore.naver.com/*/products/*
 // @match        https://brand.naver.com/*/products/*
@@ -167,6 +167,42 @@
     setTimeout(() => window.close(), 1500);
   }
 
+  // ---------------- 조회 실패 기록 + 휴대폰 알림 (5.7) ----------------
+  // 탭이 재고를 못 받고 닫힐 때 화면 글자로 이유를 추정해서 남김 → 정리 페이지(#flush)가 모아서 알림
+  // 네이버 접속 불가 화면, 보안문자 화면은 보자마자 바로 알림 (같은 종류는 1시간에 한 번)
+  function failReason() {
+    let t = '';
+    try { t = (document.body && document.body.innerText) || ''; } catch (e) { /* 무시 */ }
+    if (!t.trim()) return { k: 'blank', r: '페이지가 안 열림 (인터넷, 크롬 문제)' };
+    if (/서비스 접속이 불가|접속이 원활하지|접속자가 많아/.test(t)) return { k: 'down', r: '네이버 접속 불가 화면' };
+    if (/자동입력|보안문자|captcha|로봇이 아닙니다|비정상적인 (접근|접속)|정상적인 접근이 아닙니다/i.test(t)) return { k: 'captcha', r: '네이버 보안 확인(사람 확인) 화면' };
+    if (/판매중지|판매 중지|판매종료|판매 종료|존재하지 않|삭제된 상품|찾을 수 없|페이지를 찾을/.test(t)) return { k: 'gone', r: '상품 판매중지·삭제' };
+    if (/오류가 발생|일시적인 오류|잠시 후 다시/.test(t)) return { k: 'error', r: '네이버 오류 화면' };
+    return { k: 'nodata', r: '화면은 열렸는데 재고 데이터가 안 옴' };
+  }
+  function recordFail() {
+    if (!autoMode || keepMode) return;
+    const now = Date.now();
+    const fr = failReason();
+    const url = window.location.href.replace(/#.*$/, '');
+    try {
+      const log = (GM_getValue('fail_log', []) || []).filter((x) => now - x.t < 2 * 86400000);
+      log.push({ t: now, url, k: fr.k, r: fr.r, fine: !!fineMode });
+      GM_setValue('fail_log', log.slice(-800));
+    } catch (e) { /* 무시 */ }
+    console.log('[판매량추적] 조회 실패:', fr.r, url);
+    if (fr.k === 'down' || fr.k === 'captcha') {
+      let last = 0;
+      try { last = GM_getValue('alert_at_' + fr.k, 0) || 0; } catch (e) { /* 무시 */ }
+      if (now - last > 60 * 60000) {
+        try { GM_setValue('alert_at_' + fr.k, now); } catch (e) { /* 무시 */ }
+        const d = new Date(now);
+        const hm = `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+        notifyPhone(fr.k === 'down' ? '네이버 접속 불가 화면' : '네이버 보안 확인 화면', `${hm} 자동조회 중 ${fr.r}이 떴어요. ${url}\n네이버가 잠깐 막은 걸 수 있어요. 이번 시간 조회 결과를 정리 페이지가 따로 알려줘요.`);
+      }
+    }
+  }
+
   if (autoMode) {
     // 15초가 지나도 재고 데이터를 못 받으면 한 번만 새로고침해서 재시도, 그래도 없으면 15초 뒤 닫음 (합쳐서 최대 30초)
     setTimeout(() => {
@@ -181,16 +217,18 @@
         console.log('[판매량추적] 재시도해도 데이터 없음, 탭 닫기');
         try { sessionStorage.removeItem('autotrack_retry'); } catch (e) { /* 무시 */ }
         noteSmartstoreFail();
+        recordFail();
         closeAutoTab();
       }
     }, 15000);
     // 혹시 멈춰도 30초 뒤에는 닫기 (예전 3분)
-    setTimeout(() => { if (!finished && !handled) { noteSmartstoreFail(); closeAutoTab(); } }, 30000);
+    setTimeout(() => { if (!finished && !handled) { noteSmartstoreFail(); recordFail(); closeAutoTab(); } }, 30000);
   }
 
   // ---------------- 날짜 계산 ----------------
   const pad = (n) => String(n).padStart(2, '0');
   const ymd = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  const toDateKey = (k) => { const [a, b = '00:00'] = String(k).split('T'); const [y, m, dd] = a.split('-').map(Number); const [h, mi] = b.split(':').map(Number); return new Date(y, m - 1, dd, h || 0, mi || 0).getTime(); };
 
   // ---------------- 스마트스토어 연속 실패 시 30분 쉬기 ----------------
   // 자동조회 중 스마트스토어 페이지가 10분 안에 5번 재고를 못 받으면 30분 동안 스마트스토어 자동조회 탭은 열자마자 닫음
@@ -730,7 +768,34 @@
   // ---------------- 정리용 페이지: 대기열에 쌓인 상품을 한꺼번에 깃허브에 올림 ----------------
   const pendingKeys = () => GM_listValues().filter((k) => k.startsWith('pending_'));
 
+  // 이번 시간 조회 결과 정리 알림: 실패가 3개 이상이거나 결과가 0개면 휴대폰 알림
+  async function reportRun(startAt, okCount, uploadErr) {
+    const now = Date.now();
+    let log = [];
+    try { log = (GM_getValue('fail_log', []) || []).filter((x) => !x.fine && x.t > startAt - 50 * 60000 && x.t <= now); } catch (e) { /* 무시 */ }
+    const byUrl = {};
+    log.forEach((x) => { byUrl[x.url] = x; }); // 같은 상품은 한 번만
+    const fails = Object.values(byUrl);
+    const d = new Date(now);
+    const hm = `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+    const lines = [];
+    if (uploadErr) lines.push(`깃허브 업로드 실패: ${uploadErr} (결과는 보관했다가 다음 조회 때 다시 올려요)`);
+    if (fails.length >= 3 || (!okCount && fails.length) ) {
+      const cnt = {};
+      fails.forEach((x) => { cnt[x.r] = (cnt[x.r] || 0) + 1; });
+      lines.push(`성공 ${okCount}개, 실패 ${fails.length}개`);
+      Object.entries(cnt).sort((a, b) => b[1] - a[1]).forEach(([r, n]) => lines.push(`· ${r} ${n}개`));
+      fails.slice(0, 5).forEach((x) => lines.push(`  ${x.url.replace(/^https:\/\//, '')}`));
+      if (fails.length > 5) lines.push(`  외 ${fails.length - 5}개`);
+    } else if (!okCount && !uploadErr) {
+      lines.push('이번 시간 조회 결과가 0개예요. 상품 탭이 안 열렸거나 전부 막혔을 수 있어요 (크롬, 탬퍼몽키, 로그인 확인).');
+    }
+    if (!lines.length) return;
+    await notifyPhone(uploadErr ? '네이버 조회 업로드 실패' : '네이버 조회 문제', `${hm} 정리\n${lines.join('\n')}`);
+  }
+
   async function flushPending() {
+    const flushStart = Date.now();
     const box = document.createElement('div');
     box.style.cssText = 'position:fixed;top:12px;right:12px;z-index:99999;background:#111;color:#fff;padding:12px 16px;border-radius:8px;font:14px sans-serif;';
     const say = (t) => { box.textContent = '[판매량추적] ' + t; console.log('[판매량추적] ' + t); };
@@ -762,20 +827,25 @@
 
     const keys = pendingKeys();
     const entries = keys.map((k) => GM_getValue(k)).filter(Boolean);
+    const okNow = new Set(entries.filter((en) => en && en.nowKey && toDateKey(en.nowKey) > flushStart - 70 * 60000).map((en) => en.productNo)).size;
     if (!entries.length) {
       say('올릴 결과 없음');
+      await reportRun(flushStart, 0, '');
     } else {
+      await reportRun(flushStart, okNow, ''); // 실패한 상품 알림은 업로드 전에 바로
       say(`${entries.length}개 상품을 깃허브에 올리는 중...`);
-      let ok = false;
+      let ok = false, lastErr = '';
       for (let attempt = 1; attempt <= 3 && !ok; attempt++) {
         try {
           await uploadEntries(entries);
           ok = true;
         } catch (e) {
-          say(`업로드 실패 ${attempt}/3: ${(e && e.message) || e}`);
+          lastErr = String((e && e.message) || e).slice(0, 120);
+          say(`업로드 실패 ${attempt}/3: ${lastErr}`);
           if (attempt < 3) await sleep(30000);
         }
       }
+      if (!ok) await notifyPhone('네이버 조회 업로드 실패', `깃허브에 못 올렸어요: ${lastErr}\n결과는 보관했다가 다음 조회 때 다시 올려요.`);
       if (ok) {
         keys.forEach((k) => GM_deleteValue(k));
         say(`${entries.length}개 상품 업로드 완료`);
@@ -844,6 +914,11 @@
   }
 
   // ---------------- 대시보드 연결 (판매 인정 내역을 깃허브 data/approved.json 에 저장) ----------------
+  // 오늘의집 대시보드에서는 오늘의집 추적기에게 휴대폰 알림 이름만 넘겨줌 (오늘의집도 같은 ntfy로 알림)
+  if (isDashboard && /\/ohouse\//.test(window.location.pathname) && NTFY_TOPIC) {
+    const send = () => window.postMessage({ from: 'cs-tracker', type: 'ntfyTopic', topic: NTFY_TOPIC }, '*');
+    setTimeout(send, 1500); setTimeout(send, 5000);
+  }
   if (isDashboard && window.location.hash === '#flush') {
     flushPending();
     return;
