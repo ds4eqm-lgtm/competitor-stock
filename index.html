@@ -106,6 +106,19 @@
   .cal-day.empty .n { color:#ccc; }
   .cal-day.blank { border:none; background:transparent; cursor:default; }
   .cal-day.sel { outline:2px solid #222; outline-offset:-1px; }
+  .cal-day.has-memo::after { content:''; position:absolute; top:0; right:0; border-left:12px solid transparent; border-top:12px solid #e11d48; z-index:2; }
+  #memoTip { position:fixed; z-index:100000; max-width:260px; background:#fffbe6; border:1px solid #d4b106; box-shadow:0 4px 14px rgba(0,0,0,.18); border-radius:4px; padding:6px 8px; font-size:13px; pointer-events:none; }
+  #memoTip .mt-t { white-space:pre-wrap; margin:3px 0; }
+  #memoEd { position:fixed; z-index:100001; left:50%; top:30%; transform:translateX(-50%); width:min(360px, calc(100vw - 32px)); background:#fffbe6; border:1px solid #d4b106; border-radius:8px; box-shadow:0 10px 30px rgba(0,0,0,.25); padding:12px; }
+  #memoEd .me-h { font-weight:800; margin-bottom:6px; }
+  #memoEd textarea { width:100%; box-sizing:border-box; min-height:90px; font:inherit; font-size:14px; padding:6px; border:1px solid #ccc; border-radius:6px; }
+  #memoEd .me-b { display:flex; gap:6px; justify-content:flex-end; margin-top:8px; }
+  #memoEd button { padding:5px 12px; border:1px solid #ccc; border-radius:6px; background:#fff; cursor:pointer; }
+  #memoEd button.pri { background:#e11d48; border-color:#e11d48; color:#fff; font-weight:700; }
+  .memo-bar { margin-top:8px; padding:6px 8px; border:1px solid #f1d27a; background:#fffbe6; border-radius:6px; font-size:13px; }
+  .memo-bar .mb-t { white-space:pre-wrap; }
+  .memo-bar button { margin-left:6px; padding:2px 10px; border:1px solid #d4b106; border-radius:5px; background:#fff; cursor:pointer; font-size:12px; }
+  tr.link-sum td { font-weight:700; border-top:1px solid rgba(0,0,0,.15); border-bottom:2px solid rgba(0,0,0,.25); font-size:13px; }
   .cal-note { color:#999; font-size:12px; margin-top:10px; line-height:1.5; }
 
   .day-title { font-size:17px; font-weight:700; margin:0 0 2px; }
@@ -218,6 +231,7 @@
         <button class="cal-nav" id="nextM">&gt;</button>
       </div>
       <div class="cal-grid" id="cal"></div>
+      <div id="memoBar"></div>
       <div class="cal-note">
         날짜 칸 숫자는 그날 판매량 합계예요 (위에서 고른 스토어 기준).<br>
         근무일 기준이에요. 1타임(아침물량)은 직전 근무일 17시 조회부터 그날 07시 조회까지, 2타임(오후물량)은 08시 조회부터 16시 조회까지예요. 큰 숫자가 둘을 합친 전체예요.<br>
@@ -1199,8 +1213,10 @@ const HUES = [217, 30, 145, 271, 330, 180, 0, 90, 50, 250];
 const SHADES = [95, 88, 81, 91, 84];
 // 눈에 띄게 고정색을 쓰는 스토어 (이름에 들어 있으면 적용, 띄어쓰기·'주식회사' 무시)
 const STRONG_STORES = [
-  { match: '새로고침', accent: '#e60012', bg: '#ffe1e1', chipFg: '#fff', chipBorder: '#8b0000' }, // 새빨간색
-  { match: '오늘까세', accent: '#ff6a00', bg: '#ffe8d6', chipFg: '#fff', chipBorder: '#b34700' }, // 강한 주황색
+  { match: '새로고침', accent: '#e60012', bg: '#ffe1e1', chipFg: '#fff', chipBorder: '#8b0000', // 새빨간색
+    bgs: ['#ffe1e1', '#ffc2c2', '#fff1f1', '#ffd3d3', '#ffb0b0'], accents: ['#e60012', '#8b0000', '#ff5a68', '#b8000e', '#5c0008'] },
+  { match: '오늘까세', accent: '#ff6a00', bg: '#ffe8d6', chipFg: '#fff', chipBorder: '#b34700', // 강한 주황색
+    bgs: ['#ffe8d6', '#ffcf9f', '#fff4ea', '#ffdcbc', '#ffbd80'], accents: ['#ff6a00', '#a34100', '#ffa155', '#d45500', '#6b2b00'] },
 ];
 const strongOf = (st) => { const n = String(st || '').replace(/\s+/g, '').replace(/주식회사/g, ''); return STRONG_STORES.find((x) => n.includes(x.match)) || null; };
 function buildColors(list) {
@@ -1214,7 +1230,10 @@ function buildColors(list) {
     const sg = strongOf(st);
     if (sg) {
       storeColors[st] = { bg: sg.bg, accent: sg.accent, chipBg: sg.accent, chipFg: sg.chipFg, chipBorder: sg.chipBorder };
-      [...new Set(list.filter((it) => it.store === st).map((it) => String(it.product)))].forEach((p) => { productColors[p] = storeColors[st]; });
+      // 같은 빨강(주황) 계열 안에서 링크마다 진하기를 다르게
+      [...new Set(list.filter((it) => it.store === st).sort((a, b) => a.site - b.site).map((it) => String(it.product)))].forEach((p, j) => {
+        productColors[p] = { bg: sg.bgs[j % sg.bgs.length], accent: sg.accents[j % sg.accents.length] };
+      });
       return;
     }
     const h = hues[hi++ % hues.length];
@@ -1322,7 +1341,7 @@ function renderCalendar() {
     const t = totals[day];
     const has = !!dayData[day];
     if (!isWorkday(day)) {
-      html += `<div class="cal-day off" title="쉬는 날 판매량은 ${nextWorkday(day).slice(5).replace('-', '/')} 1타임에 포함돼요"><span class="n">${d}</span><span class="offl">휴무</span><span class="ts">→ ${Number(nextWorkday(day).slice(5, 7))}/${Number(nextWorkday(day).slice(8))}</span></div>`;
+      html += `<div class="cal-day off" data-mday="${day}" title="쉬는 날 판매량은 ${nextWorkday(day).slice(5).replace('-', '/')} 1타임에 포함돼요"><span class="n">${d}</span><span class="offl">휴무</span><span class="ts">→ ${Number(nextWorkday(day).slice(5, 7))}/${Number(nextWorkday(day).slice(8))}</span></div>`;
       continue;
     }
     const cls = ['cal-day'];
@@ -1337,6 +1356,7 @@ function renderCalendar() {
   }
   const cal = document.getElementById('cal');
   cal.innerHTML = html;
+  decorateMemos(cal);
   cal.querySelectorAll('.cal-day[data-day]').forEach((el) => {
     if (el.classList.contains('empty')) return;
     el.addEventListener('click', () => {
@@ -1670,12 +1690,12 @@ function renderRangeTable() {
   rows.forEach((r) => { const lb = unitLabel(r.keys[0]); tot[lb] = (tot[lb] || 0) + r.s; totInc[lb] = (totInc[lb] || 0) + (r.inc || 0); won += r.rev; miss += r.miss; });
   document.getElementById('rgTotal').innerHTML = `<div class="rg-total"><span>기간 판매 <b>${fmtSums(tot)}</b></span><span>기간 매출 <b>${fmtWonFull(won)}</b></span><span>일평균 매출 <b>${n ? fmtWonFull(won / n) : '0원'}</b></span><span title="한 번 조회에 500개 이상 늘어난 건 판매자가 재고 숫자를 고친 것으로 보고 입고에서 뺐어요">기간 입고 <b style="color:#2563eb">+${fmtSums(totInc)}</b> <span class="small">(1회 500개 이상 증가 제외)</span></span>${miss ? `<span class="calc-warn">단가 없는 판매 ${miss}건 제외</span>` : ''}</div>`;
   document.getElementById('count').innerHTML = `${rows.length}개 ${rangeGroup === 'link' ? '링크' : '옵션'} 표시중` +
-    (sortKey !== 'site' ? ' · <a href="#" id="siteSort">사이트 순서로 되돌리기</a>' : ' · 사이트 순서 · 제목을 누르면 정렬돼요 (기간 매출 순 추천)');
+    (sortKey !== 'site' ? ' · <a href="#" id="siteSort">사이트 순서로 되돌리기</a> <span class="small">(링크 합계 줄은 사이트 순서에서 보여요)</span>' : ' · 사이트 순서 · 제목을 누르면 정렬돼요 (기간 매출 순 추천)');
   const ss = document.getElementById('siteSort');
   if (ss) ss.addEventListener('click', (e) => { e.preventDefault(); sortKey = 'site'; sortAsc = true; renderTable(); });
   const tbody = document.getElementById('tbody');
   let html = '';
-  rows.forEach((r) => {
+  rows.forEach((r, ri) => {
     const key = r.keys[0];
     const c = productColor(r.it);
     const url = productUrl[String(r.it.product)];
@@ -1699,6 +1719,7 @@ function renderRangeTable() {
         ${rangeGroup === 'opt' ? unitEditorHtml(r.it) : ''}
       </td></tr>`;
     }
+    if (rangeGroup === 'opt') html += linkSumRow(rows, ri, (x) => ({ s: x.s || 0, rev: x.rev || 0, inc: x.inc > 0 ? x.inc : 0, wait: !!x.incWait }));
   });
   tbody.innerHTML = html;
   bindUnitEditor(tbody);
@@ -1731,7 +1752,9 @@ function setRangeOn(on) {
   if (!on) document.getElementById('rgTotal').innerHTML = '';
   openKey = null;
   if (on && sortKey === 's') sortKey = 'rev';
+  if (on) { const { from, to } = rangeDays(); document.getElementById('cFrom').value = from; document.getElementById('cTo').value = to; }
   renderTable();
+  if (on) renderCalc();
 }
 (function initRange() {
   document.querySelector('.range-bar').classList.add('off');
@@ -1771,13 +1794,13 @@ function renderTable() {
 
   const withData = rows.filter((r) => r.v).length;
   document.getElementById('count').innerHTML = `${rows.length}개 옵션 표시중 (이 날 기록 있는 옵션 ${withData}개, 전체 ${items.length}개)` +
-    (sortKey !== 'site' ? ' · <a href="#" id="siteSort">사이트 순서로 되돌리기</a>' : ' · 사이트 옵션 순서');
+    (sortKey !== 'site' ? ' · <a href="#" id="siteSort">사이트 순서로 되돌리기</a> <span class="small">(링크 합계 줄은 사이트 순서에서 보여요)</span>' : ' · 사이트 옵션 순서');
   const ss = document.getElementById('siteSort');
   if (ss) ss.addEventListener('click', (e) => { e.preventDefault(); sortKey = 'site'; sortAsc = true; renderTable(); });
 
   const tbody = document.getElementById('tbody');
   let html = '';
-  rows.forEach((r) => {
+  rows.forEach((r, ri) => {
     const c = productColor(r.it);
     const hi = r.v && r.s >= 10 ? 'sold sold-high' : 'sold';
     const last = lastRecord(r.it.key);
@@ -1806,6 +1829,7 @@ function renderTable() {
         ${recordsHtml(r.it.key, selectedDay, all)}
       </td></tr>`;
     }
+    html += linkSumRow(rows, ri, (x) => ({ s: x.v && x.s > 0 ? x.s : 0, rev: x.rev > 0 ? x.rev : 0, inc: x.inc > 0 ? x.inc : 0, wait: x.incRaw == null }));
   });
   tbody.innerHTML = html;
 
@@ -1847,6 +1871,124 @@ function renderTable() {
       renderTable();
     });
   });
+}
+
+// 링크(상품)마다 마지막 옵션 줄 밑에 합계 줄 (사이트 순서로 볼 때만, 옵션 2개 이상인 링크만)
+function linkSumRow(rows, i, pick) {
+  if (sortKey !== 'site') return '';
+  const pid = String(rows[i].it.product);
+  if (rows[i + 1] && String(rows[i + 1].it.product) === pid) return '';
+  let j = i;
+  while (j > 0 && String(rows[j - 1].it.product) === pid) j--;
+  const n = i - j + 1;
+  if (n < 2) return '';
+  const t = { s: 0, rev: 0, inc: 0, wait: false };
+  for (let k = j; k <= i; k++) { const x = pick(rows[k]); t.s += x.s; t.rev += x.rev; t.inc += x.inc; t.wait = t.wait || x.wait; }
+  const it = rows[i].it;
+  const c = productColor(it);
+  const lb = unitLabel(it.key);
+  return `<tr class="link-sum" style="background:${c ? c.bg : '#f7f7f7'}">
+    <td style="border-left:6px solid ${c ? c.accent : 'transparent'};white-space:nowrap" class="small">${esc(it.store)}</td>
+    <td>링크 합계 <span class="small">옵션 ${n}개${it.productName ? ' · ' + esc(it.productName) : ''}</span></td>
+    <td></td>
+    <td class="num">${fmtNum(t.s)}${lb}</td>
+    <td class="num" style="color:#047857">${fmtWonFull(t.rev)}</td>
+    <td class="num">${t.inc > 0 ? `<span style="color:#2563eb">+${fmtNum(t.inc)}${lb}</span>` : t.wait ? '<span class="small">…</span>' : '<span class="small">-</span>'}</td>
+    <td colspan="4"></td>
+  </tr>`;
+}
+
+// ---------------- 달력 메모 (엑셀 메모처럼 칸 오른쪽 위에 빨간 세모) ----------------
+// 저장 위치: data/memos.json { 날짜: { t: 메모, by: 쓴 사람, at: 저장 시각 } }
+let memos = {};
+let memosState = '';
+function loadMemos() {
+  memosState = 'loading';
+  return fetchRepoFile('data/memos.json')
+    .then((f) => { try { memos = JSON.parse(f.text) || {}; } catch (e) { /* 그대로 */ } })
+    .catch(() => { /* 파일 없음 = 메모 없음 */ })
+    .finally(() => { memosState = 'done'; if (!document.getElementById('memoEd')) renderCalendar(); });
+}
+setInterval(() => { if (!document.getElementById('memoEd')) loadMemos(); }, 5 * 60000);
+const memoDayLabel = (day) => `${Number(day.slice(5, 7))}월 ${Number(day.slice(8))}일 (${'일월화수목금토'[toDate(day).getDay()]})`;
+function hideMemoTip() { const t = document.getElementById('memoTip'); if (t) t.remove(); }
+function showMemoTip(el, day) {
+  hideMemoTip();
+  const m = memos[day];
+  if (!m) return;
+  const tip = document.createElement('div');
+  tip.id = 'memoTip';
+  tip.innerHTML = `<b>${memoDayLabel(day)} 메모</b><div class="mt-t">${esc(m.t)}</div>${m.by || m.at ? `<div class="small">${esc(m.by || '')} ${esc((m.at || '').replace('T', ' '))}</div>` : ''}`;
+  document.body.appendChild(tip);
+  const r = el.getBoundingClientRect();
+  const w = tip.offsetWidth, h = tip.offsetHeight;
+  let x = r.right + 6, y = r.top;
+  if (x + w > window.innerWidth - 8) x = Math.max(8, r.left - w - 6);
+  if (y + h > window.innerHeight - 8) y = Math.max(8, window.innerHeight - h - 8);
+  tip.style.left = x + 'px'; tip.style.top = y + 'px';
+}
+function closeMemo() { const b = document.getElementById('memoEd'); if (b) b.remove(); }
+function openMemo(day) {
+  closeMemo(); hideMemoTip();
+  const m = memos[day];
+  const box = document.createElement('div');
+  box.id = 'memoEd';
+  box.innerHTML = `<div class="me-h">${memoDayLabel(day)} 메모</div>
+    <textarea maxlength="500" placeholder="예) 도든 쿠폰 행사 시작, 경쟁사 가격 인하">${esc(m ? m.t : '')}</textarea>
+    ${m ? `<div class="small">${esc(m.by || '')} ${esc((m.at || '').replace('T', ' '))} 저장</div>` : ''}
+    <div class="me-b"><button data-ms class="pri">저장</button>${m ? '<button data-md>지우기</button>' : ''}<button data-mc>닫기</button></div>`;
+  document.body.appendChild(box);
+  const ta = box.querySelector('textarea');
+  ta.focus();
+  box.querySelector('[data-mc]').addEventListener('click', closeMemo);
+  const go = async (text) => {
+    box.querySelectorAll('button').forEach((b) => { b.disabled = true; });
+    try {
+      await saveMemo(day, text);
+      closeMemo();
+    } catch (e) {
+      alert('메모 저장 실패: ' + e.message);
+      box.querySelectorAll('button').forEach((b) => { b.disabled = false; });
+    }
+  };
+  box.querySelector('[data-ms]').addEventListener('click', () => go(ta.value.trim()));
+  const del = box.querySelector('[data-md]');
+  if (del) del.addEventListener('click', () => { if (confirm('이 날 메모를 지울까요?')) go(''); });
+  ta.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeMemo(); if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) go(ta.value.trim()); });
+}
+async function saveMemo(day, text) {
+  if (!ghToken && !(await enableEditing({ noRender: true }))) throw new Error('연결 코드가 없어서 저장 못 했어요');
+  let by = '';
+  try { by = (localStorage.getItem('viewerName') || '').trim(); } catch (e) { /* 무시 */ }
+  const n = new Date();
+  const at = `${ymd(n)}T${pad(n.getHours())}:${pad(n.getMinutes())}`;
+  const res = await ghUpdateJson('data/memos.json', (obj) => {
+    if (text) obj[day] = { t: text, by, at }; else delete obj[day];
+    return obj;
+  }, `달력 메모 ${day} ${text ? '저장' : '지우기'}`);
+  memos = res || {};
+  renderCalendar();
+}
+// 달력 그린 뒤: 메모 있는 칸에 세모, 마우스 올리면 메모 보기, 오른쪽 클릭(휴대폰은 꾹 누르기)으로 메모 쓰기
+function decorateMemos(cal) {
+  if (!memosState) loadMemos();
+  cal.querySelectorAll('.cal-day[data-day], .cal-day[data-mday]').forEach((el) => {
+    const day = el.dataset.day || el.dataset.mday;
+    if (memos[day]) {
+      el.classList.add('has-memo');
+      el.addEventListener('mouseenter', () => showMemoTip(el, day));
+      el.addEventListener('mouseleave', hideMemoTip);
+    }
+    el.addEventListener('contextmenu', (e) => { e.preventDefault(); openMemo(day); });
+  });
+  const bar = document.getElementById('memoBar');
+  if (bar) {
+    const d = selectedDay;
+    const m = d && memos[d];
+    bar.innerHTML = d ? `<div class="memo-bar"><b>${memoDayLabel(d)} 메모</b> ${m ? `<span class="mb-t">${esc(m.t)}</span>` : '<span class="small">없음</span>'} <button id="memoBtn">${m ? '메모 고치기' : '메모 쓰기'}</button><div class="small">다른 날짜는 달력 칸을 마우스 오른쪽 버튼으로 누르면 메모를 쓸 수 있어요 (휴대폰은 꾹 누르기). 메모가 있는 날은 칸 오른쪽 위에 빨간 세모가 떠요.</div></div>` : '';
+    const b = document.getElementById('memoBtn');
+    if (b) b.addEventListener('click', () => openMemo(d));
+  }
 }
 
 function renderAll() {
