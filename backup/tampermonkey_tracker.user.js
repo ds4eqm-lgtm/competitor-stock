@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         스마트스토어 판매량 추적기
 // @namespace    competitor-stock-tracker
-// @version      5.9
+// @version      6.0
 // @description  상품페이지가 스스로 불러오는 옵션별 재고 데이터를 읽어서 옵션 단위로 판매추정을 깃허브에 자동 기록
 // @match        https://smartstore.naver.com/*/products/*
 // @match        https://brand.naver.com/*/products/*
@@ -180,27 +180,33 @@
     if (/오류가 발생|일시적인 오류|잠시 후 다시/.test(t)) return { k: 'error', r: '네이버 오류 화면' };
     return { k: 'nodata', r: '화면은 열렸는데 재고 데이터가 안 옴' };
   }
+  // Ver6.0: 실패 기록을 상품마다 따로 저장 (탭 여러 개가 같은 목록을 동시에 고치다 기록이 사라지던 문제)
+  //         접속 불가·보안 화면 알림은 다 보낸 뒤에 탭을 닫음 (예전엔 알림이 가는 도중 탭이 닫혀서 안 갔음)
+  function markFail(k, r) {
+    if (!autoMode || keepMode || !productNo) return;
+    try {
+      GM_setValue(`${fineMode ? 'ffail' : 'fail'}_${productNo}`, { t: Date.now(), url: window.location.href.replace(/#.*$/, ''), k, r });
+    } catch (e) { /* 무시 */ }
+  }
   function recordFail() {
-    if (!autoMode || keepMode) return;
+    if (!autoMode || keepMode) return Promise.resolve();
     const now = Date.now();
     const fr = failReason();
     const url = window.location.href.replace(/#.*$/, '');
-    try {
-      const log = (GM_getValue('fail_log', []) || []).filter((x) => now - x.t < 2 * 86400000);
-      log.push({ t: now, url, k: fr.k, r: fr.r, fine: !!fineMode });
-      GM_setValue('fail_log', log.slice(-800));
-    } catch (e) { /* 무시 */ }
+    markFail(fr.k, fr.r);
     console.log('[판매량추적] 조회 실패:', fr.r, url);
     if (fr.k === 'down' || fr.k === 'captcha') {
       let last = 0;
       try { last = GM_getValue('alert_at_' + fr.k, 0) || 0; } catch (e) { /* 무시 */ }
       if (now - last > 60 * 60000) {
-        try { GM_setValue('alert_at_' + fr.k, now); } catch (e) { /* 무시 */ }
         const d = new Date(now);
         const hm = `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
-        notifyPhone(fr.k === 'down' ? '네이버 접속 불가 화면' : '네이버 보안 확인 화면', `${hm} 자동조회 중 ${fr.r}이 떴어요. ${url}\n네이버가 잠깐 막은 걸 수 있어요. 이번 시간 조회 결과를 정리 페이지가 따로 알려줘요.`);
+        const sent = notifyPhone(fr.k === 'down' ? '네이버 접속 불가 화면' : '네이버 보안 확인 화면', `${hm} 자동조회 중 ${fr.r}이 떴어요. ${url}\n네이버가 잠깐 막은 걸 수 있어요. 이번 시간 조회 결과를 정리 페이지가 따로 알려줘요.`)
+          .then((ok) => { if (ok) { try { GM_setValue('alert_at_' + fr.k, Date.now()); } catch (e) { /* 무시 */ } } });
+        return Promise.race([sent, new Promise((r) => setTimeout(r, 9000))]);
       }
     }
+    return Promise.resolve();
   }
 
   if (autoMode) {
@@ -217,12 +223,12 @@
         console.log('[판매량추적] 재시도해도 데이터 없음, 탭 닫기');
         try { sessionStorage.removeItem('autotrack_retry'); } catch (e) { /* 무시 */ }
         noteSmartstoreFail();
-        recordFail();
-        closeAutoTab();
+        finished = true;
+        recordFail().then(closeAutoTab);
       }
     }, 15000);
     // 혹시 멈춰도 30초 뒤에는 닫기 (예전 3분)
-    setTimeout(() => { if (!finished && !handled) { noteSmartstoreFail(); recordFail(); closeAutoTab(); } }, 30000);
+    setTimeout(() => { if (!finished && !handled) { noteSmartstoreFail(); finished = true; recordFail().then(closeAutoTab); } }, 30000);
   }
 
   // ---------------- 날짜 계산 ----------------
@@ -249,12 +255,17 @@
       }
     } catch (e) { /* 무시 */ }
   }
+  // Ver6.0: 자동조회 탭이 열렸다는 표시 → 정리 페이지가 '열렸는데 결과 없는 상품'을 셀 수 있음
+  if (autoMode && !fineMode && !keepMode && productNo) {
+    try { GM_setValue(`open_${productNo}`, Date.now()); } catch (e) { /* 무시 */ }
+  }
   // 로그인 요구로 쉬는 중이면 스마트스토어, 브랜드스토어, 10분 조회 탭 전부 열자마자 닫음
   if (autoMode && !keepMode && productNo) {
     let lu = 0;
     try { lu = GM_getValue('login_block_until', 0) || 0; } catch (e) { /* 무시 */ }
     if (lu > Date.now()) {
       console.log('[판매량추적] 네이버 로그인 요구로 쉬는 중이라 바로 닫음');
+      markFail('login', '네이버 로그인 풀림으로 쉬는 중이라 건너뜀');
       try { window.stop(); } catch (e) { /* 무시 */ }
       finished = true;
       closeAutoTab();
@@ -266,6 +277,7 @@
     try { sk = (GM_getValue('login_skip', {}) || {})[productNo]; } catch (e) { /* 무시 */ }
     if (sk && sk.until > Date.now()) {
       console.log('[판매량추적] 이 상품은 로그인을 요구해서 잠시 건너뜀');
+      markFail('login1', '이 상품만 로그인을 요구해서 6시간 건너뛰는 중');
       try { window.stop(); } catch (e) { /* 무시 */ }
       finished = true;
       closeAutoTab();
@@ -277,6 +289,7 @@
     try { until = GM_getValue('ss_block_until', 0) || 0; } catch (e) { /* 무시 */ }
     if (until > Date.now()) {
       console.log('[판매량추적] 스마트스토어 쉬는 중이라 바로 닫음');
+      markFail('paused', `연속 실패로 스마트스토어 조회를 ${new Date(until).getHours()}:${String(new Date(until).getMinutes()).padStart(2, '0')}까지 쉬는 중이라 건너뜀`);
       try { window.stop(); } catch (e) { /* 무시 */ }
       finished = true;
       closeAutoTab();
@@ -789,30 +802,47 @@
   // ---------------- 정리용 페이지: 대기열에 쌓인 상품을 한꺼번에 깃허브에 올림 ----------------
   const pendingKeys = () => GM_listValues().filter((k) => k.startsWith('pending_'));
 
-  // 이번 시간 조회 결과 정리 알림: 실패가 3개 이상이거나 결과가 0개면 휴대폰 알림
-  async function reportRun(startAt, okCount, uploadErr) {
+  // 이번 시간 조회 결과 정리 알림 (Ver6.0)
+  // 1) 탭이 열렸는데 결과가 없는 상품이 3개 이상  2) 결과 상품 수가 평소(지난 하루 최대)보다 10% 넘게 적음  3) 결과 0개
+  // 이 중 하나라도 걸리면 휴대폰 알림. 이유는 상품마다 남긴 실패 기록(fail_상품번호)으로 정리
+  async function reportRun(startAt, okIds, uploadErr) {
     const now = Date.now();
-    let log = [];
-    try { log = (GM_getValue('fail_log', []) || []).filter((x) => !x.fine && x.t > startAt - 50 * 60000 && x.t <= now); } catch (e) { /* 무시 */ }
-    const byUrl = {};
-    log.forEach((x) => { byUrl[x.url] = x; }); // 같은 상품은 한 번만
-    const fails = Object.values(byUrl);
+    const from = startAt - 50 * 60000;
+    const ok = new Set(okIds || []);
+    const opened = [];
+    const fails = {};
+    try {
+      GM_listValues().forEach((k) => {
+        if (k.startsWith('open_')) { const t = GM_getValue(k, 0); if (t > from && t <= now) opened.push(k.slice(5)); else if (now - t > 2 * 86400000) GM_deleteValue(k); }
+        if (k.startsWith('fail_')) { const x = GM_getValue(k); if (x && x.t > from && x.t <= now) fails[k.slice(5)] = x; else if (!x || now - x.t > 2 * 86400000) GM_deleteValue(k); }
+      });
+    } catch (e) { /* 무시 */ }
+    const missing = opened.filter((no) => !ok.has(no));
+    // 평소 상품 수: 지난 24시간 조회 중 가장 많이 모은 수
+    let runs = [];
+    try { runs = (GM_getValue('run_counts', []) || []).filter((x) => now - x.t < 86400000); } catch (e) { /* 무시 */ }
+    const best = runs.reduce((m, x) => Math.max(m, x.n), 0);
+    try { runs.push({ t: now, n: ok.size }); GM_setValue('run_counts', runs.slice(-40)); } catch (e) { /* 무시 */ }
     const d = new Date(now);
     const hm = `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
     const lines = [];
     if (uploadErr) lines.push(`깃허브 업로드 실패: ${uploadErr} (결과는 보관했다가 다음 조회 때 다시 올려요)`);
-    if (fails.length >= 3 || (!okCount && fails.length) ) {
+    const low = best && ok.size < best * 0.9;
+    if (missing.length >= 3 || low || !ok.size) {
+      lines.push(`성공 ${ok.size}개${best ? ` (평소 ${best}개)` : ''}, 탭 열림 ${opened.length}개, 못 받음 ${missing.length}개`);
       const cnt = {};
-      fails.forEach((x) => { cnt[x.r] = (cnt[x.r] || 0) + 1; });
-      lines.push(`성공 ${okCount}개, 실패 ${fails.length}개`);
-      Object.entries(cnt).sort((a, b) => b[1] - a[1]).forEach(([r, n]) => lines.push(`· ${r} ${n}개`));
-      fails.slice(0, 5).forEach((x) => lines.push(`  ${x.url.replace(/^https:\/\//, '')}`));
-      if (fails.length > 5) lines.push(`  외 ${fails.length - 5}개`);
-    } else if (!okCount && !uploadErr) {
-      lines.push('이번 시간 조회 결과가 0개예요. 상품 탭이 안 열렸거나 전부 막혔을 수 있어요 (크롬, 탬퍼몽키, 로그인 확인).');
+      missing.forEach((no) => { const r = fails[no] ? fails[no].r : '이유 기록 없음 (탭이 멈췄거나 아직 안 닫힘)'; cnt[r] = (cnt[r] || 0) + 1; });
+      Object.entries(cnt).sort((x, y) => y[1] - x[1]).forEach(([r, n]) => lines.push(`· ${r} ${n}개`));
+      if (!opened.length) lines.push('· 상품 탭이 하나도 안 열렸어요 (작업 스케줄러, 크롬, 탬퍼몽키 확인)');
+      else if (low && missing.length < best - ok.size) lines.push(`· 탭이 안 열린 상품도 있어요 (${best - ok.size - missing.length}개 정도, 크롬이 느려졌거나 멈춤)`);
+      missing.slice(0, 4).forEach((no) => { if (fails[no]) lines.push(`  ${fails[no].url.replace(/^https:\/\//, '')}`); });
     }
+    try { GM_setValue('last_report', { t: now, ok: ok.size, opened: opened.length, missing: missing.length, best, lines }); } catch (e) { /* 무시 */ }
     if (!lines.length) return;
-    await notifyPhone(uploadErr ? '네이버 조회 업로드 실패' : '네이버 조회 문제', `${hm} 정리\n${lines.join('\n')}`);
+    const title = uploadErr ? '네이버 조회 업로드 실패' : !ok.size ? '네이버 조회 결과 0개' : '네이버 조회 일부 실패';
+    let sent = false;
+    for (let i = 0; i < 3 && !sent; i++) { sent = await notifyPhone(title, `${hm} 정리\n${lines.join('\n')}`); if (!sent) await sleep(5000); }
+    try { GM_setValue('last_report_sent', sent); } catch (e) { /* 무시 */ }
   }
 
   async function flushPending() {
@@ -848,12 +878,12 @@
 
     const keys = pendingKeys();
     const entries = keys.map((k) => GM_getValue(k)).filter(Boolean);
-    const okNow = new Set(entries.filter((en) => en && en.nowKey && toDateKey(en.nowKey) > flushStart - 70 * 60000).map((en) => en.productNo)).size;
+    const okIds = [...new Set(entries.filter((en) => en && en.nowKey && toDateKey(en.nowKey) > flushStart - 70 * 60000).map((en) => String(en.productNo)))];
     if (!entries.length) {
       say('올릴 결과 없음');
-      await reportRun(flushStart, 0, '');
+      await reportRun(flushStart, [], '');
     } else {
-      await reportRun(flushStart, okNow, ''); // 실패한 상품 알림은 업로드 전에 바로
+      await reportRun(flushStart, okIds, ''); // 실패한 상품 알림은 업로드 전에 바로
       say(`${entries.length}개 상품을 깃허브에 올리는 중...`);
       let ok = false, lastErr = '';
       for (let attempt = 1; attempt <= 3 && !ok; attempt++) {
@@ -960,7 +990,19 @@
         let skip = {};
         try { skip = GM_getValue('login_skip', {}) || {}; } catch (e) { /* 무시 */ }
         const skipList = Object.values(skip).filter((x) => x && x.until > Date.now());
-        reply({ type: 'pong', token: GITHUB_TOKEN, loginBlockAt: lb, loginBlockUntil: lu, loginSkip: skipList, trackerVersion: '5.5' });
+        reply({ type: 'pong', token: GITHUB_TOKEN, loginBlockAt: lb, loginBlockUntil: lu, loginSkip: skipList, trackerVersion: '6.0' });
+        return;
+      }
+      if (m.type === 'diag') {
+        // 문제 확인용: 최근 정리 결과, 쉬는 상태, 실패 기록
+        const now = Date.now();
+        const fails = [];
+        const opens = [];
+        GM_listValues().forEach((k) => {
+          if (k.startsWith('fail_') || k.startsWith('ffail_')) { const x = GM_getValue(k); if (x && now - x.t < 3 * 3600000) fails.push(Object.assign({ no: k }, x)); }
+          if (k.startsWith('open_')) { const t = GM_getValue(k, 0); if (now - t < 3 * 3600000) opens.push(t); }
+        });
+        reply({ type: 'diagResult', v: '6.0', lastReport: GM_getValue('last_report', null), lastReportSent: GM_getValue('last_report_sent', null), ssBlockUntil: GM_getValue('ss_block_until', 0), loginBlockUntil: GM_getValue('login_block_until', 0), alertAt: { down: GM_getValue('alert_at_down', 0), captcha: GM_getValue('alert_at_captcha', 0) }, pending: pendingKeys().length, runCounts: GM_getValue('run_counts', []), fails, opensCount: opens.length, oldFailLog: (GM_getValue('fail_log', []) || []).filter((x) => now - x.t < 6 * 3600000) });
         return;
       }
       if (m.type === 'testNotify') {

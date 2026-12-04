@@ -4,7 +4,8 @@ from zoneinfo import ZoneInfo
 
 KST = ZoneInfo("Asia/Seoul")
 TOPIC = os.environ.get("NTFY_TOPIC", "").strip()
-FULL_LIMIT_MIN = 180   # 전체 조회가 이 시간(분) 넘게 비면 알림
+FULL_LIMIT_MIN = 100   # 전체 조회가 이 시간(분) 넘게 비면 알림 (낮, 매시 조회라 한 번만 빠져도 알림)
+FULL_LIMIT_NIGHT_MIN = 200  # 새벽 0~7시는 2시간마다 조회라 넉넉하게
 FINE_LIMIT_MIN = 40    # 10분 조회가 이 시간(분) 넘게 비면 알림
 REPEAT_MIN = 180       # 고장이 계속되면 이 간격(분)마다 다시 알림
 WINDOW_MIN = 35        # 반복 알림 판정 폭 (30분마다 도는 감시 주기보다 조금 크게)
@@ -28,7 +29,7 @@ def newest_full(path):
     return best
 
 
-PARTIAL_RATIO = 0.5   # 최근 전체 조회 상품 수가 지난 하루 최대치의 절반보다 적으면 "일부만 수집" 알림
+PARTIAL_RATIO = 0.9   # 최근 전체 조회 상품 수가 지난 하루 최대치의 90%보다 적으면 "일부만 수집" 알림
 
 
 def product_counts(path):
@@ -93,7 +94,8 @@ def main():
         else:
             lag = (now - to_dt(full)).total_seconds() / 60
             print(name, "전체 조회 최근", full, "지연(분)", int(lag))
-            if should_alert(lag, FULL_LIMIT_MIN):
+            limit = FULL_LIMIT_NIGHT_MIN if now.hour < 8 else FULL_LIMIT_MIN
+            if should_alert(lag, limit):
                 problems.append((f"{name} 전체 조회 멈춤",
                                  f"{name} 전체 조회가 {int(lag // 60)}시간 {int(lag % 60)}분째 없어요. 최근 {full.replace('T', ' ')}. 수집 컴퓨터 꺼짐, 크롬 닫힘, 로그인 풀림을 확인해 주세요."))
         if full:
