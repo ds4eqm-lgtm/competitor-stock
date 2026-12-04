@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         오늘의집 판매량 추적기
 // @namespace    ohouse-stock-tracker
-// @version      1.2
+// @version      2.0
 // @description  오늘의집 상품 옵션별 재고를 매시간 읽어서 판매추정을 깃허브 ohouse 폴더에 기록 (네이버용 추적기와 따로 동작)
 // @match        https://store.ohou.se/*
 // @match        https://ds4eqm-lgtm.github.io/competitor-stock/ohouse/*
@@ -13,23 +13,57 @@
 // @grant        GM_deleteValue
 // @connect      api.github.com
 // @connect      store.ohou.se
+// @connect      ntfy.sh
 // @run-at       document-start
+// @updateURL    https://raw.githubusercontent.com/ds4eqm-lgtm/competitor-stock/main/backup/ohouse_tracker.user.js
+// @downloadURL  https://raw.githubusercontent.com/ds4eqm-lgtm/competitor-stock/main/backup/ohouse_tracker.user.js
 // ==/UserScript==
 
 (function () {
   'use strict';
 
   // ---------------- 여기 세줄만 본인 값으로 바꾸기 (토큰은 네이버용 스크립트와 같은 값) ----------------
-  const GITHUB_TOKEN = "";
+  const GITHUB_TOKEN_INPUT = "";
+  // 1.8부터: 토큰은 한 번 넣으면 탬퍼몽키 저장소에 보관 → 깃허브에서 새 판이 저절로 깔려도 그대로 씀. 대시보드가 넣어 줄 수도 있음
+  let GITHUB_TOKEN = GITHUB_TOKEN_INPUT;
+  try {
+    if (GITHUB_TOKEN_INPUT) GM_setValue('saved_github_token', GITHUB_TOKEN_INPUT);
+    else GITHUB_TOKEN = GM_getValue('saved_github_token', '') || '';
+  } catch (e) { /* 무시 */ }
   const GITHUB_OWNER = "ds4eqm-lgtm";
   const GITHUB_REPO = "competitor-stock";
   // ---------------------------------------------------------------
   const DIR = 'ohouse/'; // 오늘의집 파일은 저장소 ohouse 폴더에만 씀 (네이버 데이터는 안 건드림)
 
+  // ---------------- 휴대폰 알림 (2.0, 네이버 추적기와 같은 ntfy 알림 이름) ----------------
+  // 알림 이름은 수집 PC에서 오늘의집 대시보드를 한 번 열면 네이버 추적기가 넘겨줘서 저장됨
+  const ntfyTopic = () => { try { return GM_getValue('saved_ntfy_topic', '') || ''; } catch (e) { return ''; } };
+  function notifyPhone(title, message, onceKey, gapMs) {
+    return new Promise((resolve) => {
+      const topic = ntfyTopic();
+      if (!topic) { resolve(false); return; }
+      if (onceKey) {
+        try {
+          const last = GM_getValue('alert_at_' + onceKey, 0) || 0;
+          if (Date.now() - last < (gapMs || 3600000)) { resolve(false); return; }
+          GM_setValue('alert_at_' + onceKey, Date.now());
+        } catch (e) { /* 무시 */ }
+      }
+      try {
+        GM_xmlhttpRequest({
+          method: 'POST', url: 'https://ntfy.sh/', headers: { 'Content-Type': 'application/json' },
+          data: JSON.stringify({ topic, title, message, priority: 5, tags: ['warning'] }), timeout: 8000,
+          onload: (r) => resolve(r.status >= 200 && r.status < 300), onerror: () => resolve(false), ontimeout: () => resolve(false),
+        });
+      } catch (e) { resolve(false); }
+    });
+  }
+  const hmNow = () => { const d = new Date(); return `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
+
   const DAY_START_HOUR = 7;
   const SPLIT_HOUR = 16;
   const LONG_GAP_HOURS = 16;
-  const HISTORY_KEEP_DAYS = 14;
+  const HISTORY_KEEP_DAYS = 15; // 지난 기록은 바뀐 시각만 ohouse/data/archive 에 영구 보관
   const REQ_GAP_MS = 1500;   // 상품 하나 읽고 다음 상품까지 쉬는 시간 (+0~1초 랜덤)
   const FINE_STORES = ['도든']; // 10분 조회할 브랜드 (오늘의집 브랜드명 그대로, 여러 개면 ['도든', '룸스토어'])
 
@@ -113,10 +147,10 @@
       const ts = Object.keys(rec).sort();
       for (let i = 1; i < ts.length; i++) {
         const d = rec[ts[i - 1]] - rec[ts[i]];
-        if (d > 0 && isBig(key, d, DETECT.BIG_DROP)) {
+        if (d > 0 && (d >= 500 || isBig(key, d, DETECT.BIG_DROP))) { // 한 번 조회 사이 500개 이상 줄면 판매 아님
           (out[key] = out[key] || {})[ts[i]] = {
             d,
-            why: [`${rec[ts[i - 1]].toLocaleString()}개에서 ${rec[ts[i]].toLocaleString()}개로 한 번에 ${d.toLocaleString()}개 줄어듦 (${DETECT.BIG_DROP}박스 또는 m 이상)`],
+            why: [`${rec[ts[i - 1]].toLocaleString()}개에서 ${rec[ts[i]].toLocaleString()}개로 한 번에 ${d.toLocaleString()}개 줄어듦 (${d >= 500 ? '한 번 조회에 500개 이상' : `${DETECT.BIG_DROP}박스 또는 m 이상`})`],
           };
         }
       }
@@ -229,9 +263,43 @@
     throw new Error(`PUT ${path} 재시도 초과 (${lastError})`);
   }
 
+
+  // ---------------- 15일 지난 시간별 기록 보관 (재고가 바뀐 시각만, 월별 파일 data/archive/YYYY-MM.json, 영구) ----------------
+  // pruned = { 옵션키: { 시각: 재고 } } 지우기 직전에 바뀐 것만 모은 것
+  function collectPruned(rec, cutoffStr, key, pruned) {
+    let prevV;
+    Object.keys(rec).sort().forEach((t) => {
+      if (t >= cutoffStr) return;
+      if (prevV === undefined || rec[t] !== prevV) (pruned[key] = pruned[key] || {})[t] = rec[t];
+      prevV = rec[t];
+      delete rec[t];
+    });
+  }
+  async function saveArchive(pruned, label) {
+    const byMonth = {};
+    Object.entries(pruned).forEach(([key, r]) => Object.entries(r).forEach(([t, v]) => {
+      ((byMonth[t.slice(0, 7)] = byMonth[t.slice(0, 7)] || {})[key] = byMonth[t.slice(0, 7)][key] || {})[t] = v;
+    }));
+    for (const m of Object.keys(byMonth).sort()) {
+      await updateJsonFile(`${DIR}data/archive/${m}.json`, (arc) => {
+        Object.entries(byMonth[m]).forEach(([key, r]) => {
+          const a = arc[key] || {};
+          Object.keys(r).sort().forEach((t) => {
+            const before = Object.keys(a).filter((x) => x < t).sort().pop();
+            if (before && a[before] === r[t]) return; // 이미 같은 재고로 남아 있으면 생략
+            a[t] = r[t];
+          });
+          arc[key] = a;
+        });
+        return arc;
+      }, `지난 시간별 기록 보관 ${m} ${label}`);
+    }
+  }
+
   // entry = { channelId, productNo, storeName, productName, nowKey, today, options: [{id, name, stock, price}] }
-  async function uploadEntries(entries) {
+  async function uploadEntries(entries, couponInfo) {
     if (!entries.length) return;
+    const runStart = {}; // { 상품번호: 지금 걸린 쿠폰이 처음 보인 시각 } 새 쿠폰 시작일 채우기용
     const now = new Date();
     const cutoff = new Date(now);
     cutoff.setDate(cutoff.getDate() - HISTORY_KEEP_DAYS);
@@ -240,6 +308,7 @@
     const keyOf = (en, opt) => `${en.channelId}_${en.productNo}_${opt.id}`;
     const label = `${entries.length}개 상품`;
     const stamp = entries[entries.length - 1].nowKey;
+    let pruned = {};
 
     await updateJsonFile(`${DIR}data/history.json`, (history) => {
       entries.forEach((en) => en.options.forEach((opt) => {
@@ -251,10 +320,11 @@
       const flags = detectSuspicious(history);
       const keys = new Set();
       entries.forEach((en) => en.options.forEach((opt) => keys.add(keyOf(en, opt))));
+      pruned = {};
       keys.forEach((key) => {
         const rec = history[key];
         dailyMap[key] = computeFinishedDays(rec, now, flags[key] || {}, key);
-        Object.keys(rec).forEach((t) => { if (t < cutoffStr) delete rec[t]; });
+        collectPruned(rec, cutoffStr, key, pruned);
       });
       return history;
     }, `오늘의집 판매량 업데이트 ${label} ${stamp}`);
@@ -273,6 +343,18 @@
         Object.entries(dailyMap[key] || {}).forEach(([day, r]) => {
           if (r.base || !daily[day] || !daily[day].t1) daily[day] = compactDay(r);
         });
+        // 가격 상태(정가, 판매가, 쿠폰)가 바뀐 시각만 기록 → 대시보드가 할인 기간을 그림
+        const pm = Object.assign({}, old.pm || {});
+        if (Array.isArray(opt.pr)) {
+          const lk = Object.keys(pm).sort().pop();
+          if (!lk || JSON.stringify(pm[lk]) !== JSON.stringify(opt.pr)) pm[en.nowKey] = opt.pr;
+          if (opt.pr[2] > 0) {
+            const ts = Object.keys(pm).sort();
+            let st = en.nowKey;
+            for (let i = ts.length - 1; i >= 0 && Number(pm[ts[i]][2]) > 0; i--) st = ts[i];
+            if (!runStart[en.productNo] || st < runStart[en.productNo]) runStart[en.productNo] = st;
+          }
+        }
         latest[key] = {
           store: en.storeName,
           product: en.productNo,
@@ -282,11 +364,98 @@
           stock: opt.stock,
           price: np > 0 ? np : old.price,
           prices,
+          pm,
           daily,
         };
       }));
       return latest;
     }, `오늘의집 판매량 업데이트 ${label} ${stamp.slice(0, 10)}`);
+
+    if (Object.keys(pruned).length) {
+      try { await saveArchive(pruned, label); } catch (e) { console.log('[오늘의집추적] 지난 기록 보관 실패', e); }
+    }
+
+    // 쿠폰 기록 (영구 보관, 지우지 않음): ohouse/data/promos.json
+    // coupons { 쿠폰번호: { t 이름, r 할인율, max 최대할인, min 최소주문, dt 할인방식, end 종료시각(한국시간), first 처음 본 시각, last 마지막 본 시각, stores {스토어:1}, pids {상품번호:1} } }
+    await updateJsonFile(`${DIR}data/promos.json`, (pr) => {
+      pr.coupons = pr.coupons || {};
+      entries.forEach((en) => en.options.forEach((opt) => (opt.plans || []).forEach(([id, amt]) => {
+        // 처음 본 시각 = 시작일 (seen 은 한 번 정하면 안 바꿈)
+        const m = pr.coupons[id] || (pr.coupons[id] = { first: en.nowKey, seen: en.nowKey, stores: {}, pids: {} });
+        if (!m.seen) m.seen = m.first || en.nowKey;
+        if (!m.last || en.nowKey > m.last) m.last = en.nowKey;
+        m.stores[en.storeName] = 1;
+        m.pids[en.productNo] = 1;
+        if (!m.r && opt.price > 0 && amt > 0) m.r = Math.round((amt / opt.price) * 100);
+      })));
+      Object.entries(couponInfo || {}).forEach(([id, c]) => {
+        const m = pr.coupons[id] || (pr.coupons[id] = { first: stamp, seen: stamp, stores: {}, pids: {} });
+        if (!m.seen) m.seen = m.first || stamp;
+        if (!m.last || stamp > m.last) m.last = stamp;
+        Object.assign(m.stores, c.stores || {});
+        Object.assign(m.pids, c.pids || {});
+        // 종료일이 늦춰지면 연장 기록
+        if (m.end && c.end && c.end > m.end) (m.ext = m.ext || []).push({ at: stamp, from: m.end, to: c.end });
+        const { pids: _p, stores: _s, ...rest } = c;
+        Object.assign(m, rest);
+      });
+      pr._meta = { last: stamp };
+      return pr;
+    }, `오늘의집 쿠폰 기록 ${stamp}`);
+  }
+
+  // 쿠폰 전부 읽기 (오늘의집 로그인 필요)
+  // 오늘의집은 받은 쿠폰만 이름, 종료일이 보여서, 받을 수 있는 쿠폰이 있으면 '쿠폰 받기'를 대신 눌러서 받은 다음 목록을 읽음 (무료, 결제 없음)
+  const toKst = (iso) => { const d = new Date(iso); if (isNaN(d)) return null; return `${ymd(d)}T${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+  async function readCouponInfo(entries, say) {
+    const info = {};
+    const nowIso = new Date().toISOString();
+    const prods = [];
+    const seen = new Set();
+    entries.forEach((en) => { if (!seen.has(en.productNo)) { seen.add(en.productNo); prods.push({ pid: en.productNo, store: en.storeName, price: (en.options[0] && en.options[0].price) || 0 }); } });
+    let login = true, got = 0;
+    for (let i = 0; i < prods.length; i++) {
+      const p = prods[i];
+      if (say) say(`쿠폰 확인 중 ${i + 1}/${prods.length}`);
+      try {
+        const base = window.location.origin;
+        const ap = await fetch(`${base}/api/goods/${p.pid}/applicable-coupons`, { credentials: 'include', cache: 'no-store' });
+        if (ap.ok) {
+          const aj = await ap.json();
+          if (aj && aj.downloadButtonStatus === 'DOWNLOADABLE') {
+            const pr = await fetch(`${base}/api/goods/publish-coupons`, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ goodsId: Number(p.pid) }) });
+            if (pr.status === 401) { login = false; break; }
+            await sleep(400);
+          }
+        }
+        const r = await fetch(`${base}/api/goods/${p.pid}/coupons${p.price ? `?price=${p.price}` : ''}`, { credentials: 'include', cache: 'no-store', headers: { Accept: 'application/json' } });
+        if (r.status === 401) { login = false; break; }
+        if (r.ok) {
+          const j = await r.json();
+          (j.sections || []).forEach((sec) => (sec.coupons || []).forEach((c) => {
+            const id = String(c.couponMoldId || '');
+            if (!id) return;
+            if (c.endAt && c.endAt < nowIso) return; // 이미 끝난 쿠폰
+            const x = info[id] || (info[id] = { pids: {}, stores: {} });
+            x.pids[p.pid] = 1;
+            x.stores[p.store] = 1;
+            Object.assign(x, {
+              t: c.title || '',
+              amt: c.discountAmount || '',
+              dt: c.discountType || '',
+              max: Number(c.maximumDiscountAmount) || 0,
+              min: Number(c.minimumPayment) || 0,
+              end: c.endAt ? toKst(c.endAt) : null,
+              kind: c.couponType || sec.couponType || '',
+            });
+            if (Number(c.discountRatio)) x.r = Number(c.discountRatio);
+            got++;
+          }));
+        }
+      } catch (e) { /* 다음 상품 */ }
+      await sleep(500 + Math.random() * 600);
+    }
+    return { info, login, got };
   }
 
   // ---------------- 상품 목록, 단위 읽기 (products.txt, units.json) ----------------
@@ -368,14 +537,19 @@
       if (st < 0) { unlimited++; return; }
       const name = [o.explain, o.explain2].filter((x) => x && String(x).trim()).join(' / ') || String(o.id);
       const price = Number((o.price && (o.price.sellingPrice || o.price.salePrice)) || o.sellingCost) || null;
-      options.push({ id: String(o.id), name, stock: st, price });
+      // 프로모션 확인용 [정가, 판매가, 상품쿠폰 할인액]
+      const plans0 = (o.price && Array.isArray(o.price.discountPlans)) ? o.price.discountPlans : [];
+      const coupon = plans0.reduce((n, d) => n + (Number(d && d.discountAmount) || 0), 0);
+      const pr = [Number(o.price && o.price.regularPrice) || 0, price || 0, coupon];
+      const plans = plans0.filter((d) => d && d.planId).map((d) => [String(d.planId), Number(d.discountAmount) || 0, String(d.planType || '')]);
+      options.push({ id: String(o.id), name, stock: st, price, pr, plans });
     });
     const brand = pr.brand || {};
     return {
       entry: {
         channelId: 'oh' + (brand.id || 0),
         productNo: String(pid),
-        storeName: brand.name || '오늘의집',
+        storeName: String(brand.name || '오늘의집').trim(),
         productName: pr.name || `상품 ${pid}`,
         nowKey,
         today,
@@ -416,19 +590,22 @@
       const now = new Date();
       const today = ymd(now);
       const nowKey = `${today}T${pad(now.getHours())}:00`;
-      let fail = 0, failRow = 0, unlimited = 0, skippedAll = 0;
+      let fail = 0, failRow = 0, unlimited = 0, skippedAll = 0, stopped = false, okRead = 0;
+      const failList = [];
       for (let i = 0; i < list.length; i++) {
         const p = list[i];
         say(`재고 읽는 중 ${i + 1}/${list.length}`);
-        let data = null;
+        let data = null, why = '';
         for (let tr = 0; tr < 2 && !data; tr++) {
-          try { data = await fetchOptions(p.pid); } catch (e) { if (tr === 0) await sleep(5000); }
+          try { data = await fetchOptions(p.pid); } catch (e) { why = String((e && e.message) || e); if (tr === 0) await sleep(5000); }
         }
         if (!data) {
           fail++; failRow++;
-          if (failRow >= 5) { say('5개 연속 실패, 오늘의집이 막은 것 같아서 이번 조회는 멈춰요'); break; }
+          failList.push({ pid: p.pid, why: why || '응답 없음' });
+          if (failRow >= 5) { stopped = true; say('5개 연속 실패, 오늘의집이 막은 것 같아서 이번 조회는 멈춰요'); break; }
         } else {
           failRow = 0;
+          okRead++;
           const r = toEntry(p.pid, data, nowKey, today);
           unlimited += r.unlimited;
           if (r.entry.options.length) GM_setValue(`ohp_${p.pid}_${nowKey}`, r.entry);
@@ -441,13 +618,26 @@
       const keys = GM_listValues().filter((k) => k.startsWith('ohp_'));
       const entries = keys.map((k) => GM_getValue(k)).filter(Boolean);
       const note = `${unlimited ? `\n재고 무제한(-1) 옵션 ${unlimited}개는 제외` : ''}${skippedAll ? `\n전 옵션 무제한이라 뺀 상품 ${skippedAll}개` : ''}${fail ? `\n못 읽은 상품 ${fail}개` : ''}`;
+      // 못 읽은 상품이 3개 이상이거나 중간에 멈췄으면 휴대폰 알림
+      if (fail >= 3 || stopped) {
+        const cnt = {};
+        failList.forEach((x) => { const k = /status 4(03|29)/.test(x.why) ? '오늘의집이 막음 (' + x.why + ')' : /status 404/.test(x.why) ? '상품 없음 (판매종료·삭제)' : /status 5/.test(x.why) ? '오늘의집 서버 오류 (' + x.why + ')' : /timeout|network|Failed to fetch/i.test(x.why) ? '인터넷 연결 문제' : x.why; cnt[k] = (cnt[k] || 0) + 1; });
+        const lines = [`${list.length}개 중 ${okRead}개 성공, ${fail}개 실패${stopped ? `, ${list.length - okRead - fail}개는 못 해봄 (5개 연속 실패로 중간에 멈춤)` : ''}`];
+        Object.entries(cnt).forEach(([k, n]) => lines.push(`· ${k} ${n}개`));
+        failList.slice(0, 5).forEach((x) => lines.push(`  store.ohou.se/goods/${x.pid}`));
+        notifyPhone(stopped ? '오늘의집 조회 멈춤' : '오늘의집 조회 문제', `${hmNow()} 매시 조회\n${lines.join('\n')}`);
+      }
       if (!entries.length) {
         say('올릴 결과 없음' + note);
       } else {
-        say(`${entries.length}개 상품 깃허브에 올리는 중...` + note);
+        let ci = { info: {}, login: true };
+        try { ci = await readCouponInfo(entries, (t) => say(t + note)); } catch (e) { /* 쿠폰 정보 없이 계속 */ }
+        const note2 = note + (ci.login ? '' : '\n쿠폰 종료일은 오늘의집 로그인이 돼 있어야 읽혀요 (이 크롬에서 오늘의집 로그인 필요)');
+        if (!ci.login) notifyPhone('오늘의집 로그인 풀림', `${hmNow()} 수집 PC 크롬의 오늘의집 로그인이 풀려서 쿠폰 이름, 종료일을 못 읽어요. 재고, 판매량 조회는 계속 돼요. 수집 PC에서 오늘의집 로그인해 주세요.`, 'oh_login', 6 * 3600000);
+        say(`${entries.length}개 상품 깃허브에 올리는 중...` + note2);
         let ok = false, lastErr = '';
         for (let attempt = 1; attempt <= 3 && !ok; attempt++) {
-          try { await uploadEntries(entries); ok = true; } catch (e) {
+          try { await uploadEntries(entries, ci.info); ok = true; } catch (e) {
             lastErr = (e && e.message) || String(e);
             say(`업로드 실패 ${attempt}/3: ${lastErr}`);
             if (attempt < 3) await sleep(30000);
@@ -456,18 +646,20 @@
         if (!ok) {
           box.style.background = '#b91c1c';
           say(`업로드 실패. 결과는 보관했다가 다음 조회 때 같이 올려요. 이 화면을 캡처해서 보내주세요.\n${lastErr}`);
+          notifyPhone('오늘의집 업로드 실패', `${hmNow()} 오늘의집 조회 결과를 깃허브에 못 올렸어요: ${String(lastErr).slice(0, 120)}\n결과는 보관했다가 다음 조회 때 다시 올려요.`);
           GM_setValue('oh_lock', 0);
           closeLater(600000);
           return;
         }
         keys.forEach((k) => GM_deleteValue(k));
-        say(`${entries.length}개 상품 업로드 완료` + note);
+        say(`${entries.length}개 상품 업로드 완료` + note2);
       }
       GM_setValue('oh_lock', 0);
       closeLater(fail ? 60000 : 6000);
     } catch (e) {
       box.style.background = '#b91c1c';
       say(`오류: ${(e && e.message) || e}\n이 화면을 캡처해서 보내주세요.`);
+      notifyPhone('오늘의집 조회 오류', `${hmNow()} 매시 조회가 오류로 멈췄어요: ${String((e && e.message) || e).slice(0, 150)}`, 'oh_err', 3600000);
       GM_setValue('oh_lock', 0);
       closeLater(600000);
     }
@@ -508,6 +700,7 @@
         }
         if (!data) fail++;
         else {
+          // (10분 조회 실패는 아래에서 모아서 알림)
           const r = toEntry(pids[i], data, nowKey, today);
           if (r.entry.options.length) GM_setValue(`ohf_${pids[i]}_${nowKey}`, r.entry);
         }
@@ -521,28 +714,35 @@
         const cutoff = new Date(); cutoff.setDate(cutoff.getDate() - HISTORY_KEEP_DAYS);
         const cutoffStr = ymd(cutoff);
         say(`${entries.length}개 결과 올리는 중...`);
+        let prunedF = {};
         await updateJsonFile(`${DIR}data/history_fine.json`, (fine) => {
+          prunedF = {};
           entries.forEach((en) => en.options.forEach((opt) => {
             const key = `${en.channelId}_${en.productNo}_${opt.id}`;
             const rec = fine[key] || {};
             const ts = Object.keys(rec).sort();
             const prev = ts.length ? rec[ts[ts.length - 1]] : null;
             if (prev !== opt.stock) rec[en.nowKey] = opt.stock; // 바뀐 때만 기록
-            Object.keys(rec).forEach((t) => { if (t < cutoffStr) delete rec[t]; });
+            collectPruned(rec, cutoffStr, key, prunedF);
             fine[key] = rec;
           }));
           // 마지막으로 10분 조회한 시각 (재고가 안 바뀌어도 대시보드에 최근 확인 시각을 보여주려고)
           fine._meta = { last: entries[entries.length - 1].nowKey, store: FINE_STORES.join(', ') };
           return fine;
         }, `오늘의집 10분 조회 ${FINE_STORES.join(', ')} ${entries[entries.length - 1].nowKey}`);
+        if (Object.keys(prunedF).length) {
+          try { await saveArchive(prunedF, '10분 조회'); } catch (e) { console.log('[오늘의집 10분] 지난 기록 보관 실패', e); }
+        }
         keys.forEach((k) => GM_deleteValue(k));
         say(`${pids.length}개 링크 업로드 완료${fail ? `\n못 읽은 링크 ${fail}개` : ''}`);
       }
+      if (pids.length && fail >= Math.max(2, Math.ceil(pids.length / 2))) notifyPhone('오늘의집 10분 조회 문제', `${hmNow()} ${FINE_STORES.join(', ')} 10분 조회에서 ${pids.length}개 중 ${fail}개를 못 읽었어요.`, 'oh_fine_fail', 3600000);
       GM_setValue('oh_fine_lock', 0);
       closeLater(fail ? 30000 : 4000);
     } catch (e) {
       box.style.background = '#b91c1c';
       say(`오류: ${(e && e.message) || e}\n결과는 보관했다가 다음 10분 조회 때 같이 올려요.`);
+      notifyPhone('오늘의집 10분 조회 오류', `${hmNow()} ${String((e && e.message) || e).slice(0, 150)}`, 'oh_fine_err', 3600000);
       GM_setValue('oh_fine_lock', 0);
       closeLater(120000);
     }
@@ -568,8 +768,18 @@
     const reply = (msg) => window.postMessage(Object.assign({ from: 'oh-tracker' }, msg), '*');
     window.addEventListener('message', async (ev) => {
       const m = ev.data;
+      // 네이버 추적기가 넘겨주는 휴대폰 알림 이름 저장
+      if (m && m.from === 'cs-tracker' && m.type === 'ntfyTopic' && m.topic) { try { if (GM_getValue('saved_ntfy_topic', '') !== m.topic) GM_setValue('saved_ntfy_topic', String(m.topic)); } catch (e) { /* 무시 */ } return; }
       if (!m || m.from !== 'oh-dashboard') return;
-      if (m.type === 'ping') { reply({ type: 'pong', token: GITHUB_TOKEN }); return; }
+      if (m.type === 'ping') { reply({ type: 'pong', token: GITHUB_TOKEN, trackerVersion: '2.0', hasTopic: !!ntfyTopic() }); return; }
+      if (m.type === 'setSecrets') {
+        try {
+          const t = String(m.token || '').trim();
+          if (t) GM_setValue('saved_github_token', t);
+          reply({ type: 'secretsSaved', ok: !!t });
+        } catch (e) { reply({ type: 'secretsSaved', ok: false }); }
+        return;
+      }
       if (m.type === 'approve') {
         try {
           let result = {};

@@ -1,10 +1,11 @@
 // ==UserScript==
 // @name         스마트스토어 판매량 추적기
 // @namespace    competitor-stock-tracker
-// @version      4.9
+// @version      5.9
 // @description  상품페이지가 스스로 불러오는 옵션별 재고 데이터를 읽어서 옵션 단위로 판매추정을 깃허브에 자동 기록
 // @match        https://smartstore.naver.com/*/products/*
 // @match        https://brand.naver.com/*/products/*
+// @match        https://nid.naver.com/*
 // @match        https://ds4eqm-lgtm.github.io/competitor-stock/*
 // @grant        GM_xmlhttpRequest
 // @grant        window.close
@@ -13,22 +14,121 @@
 // @grant        GM_listValues
 // @grant        GM_deleteValue
 // @connect      api.github.com
+// @connect      ntfy.sh
 // @run-at       document-start
+// @updateURL    https://raw.githubusercontent.com/ds4eqm-lgtm/competitor-stock/main/backup/tampermonkey_tracker.user.js
+// @downloadURL  https://raw.githubusercontent.com/ds4eqm-lgtm/competitor-stock/main/backup/tampermonkey_tracker.user.js
 // ==/UserScript==
-
 (function () {
   'use strict';
-
-  // ---------------- 여기 세줄만 본인 값으로 바꾸기 ----------------
-  const GITHUB_TOKEN = "";
+  // ---------------- 여기 값만 본인 값으로 바꾸기 (23번째 줄 토큰, 26번째 줄 휴대폰 알림 이름) ----------------
+  const GITHUB_TOKEN_INPUT = "";
   const GITHUB_OWNER = "ds4eqm-lgtm";
   const GITHUB_REPO = "competitor-stock";
+  const NTFY_TOPIC_INPUT = ""; // 모바일 폰 알림 주소 이름 (ntfy 앱에서 구독한 이름, 비워두면 알림 안 보냄)
   // ---------------------------------------------------------------
+  // Ver5.3부터: 한 번 넣은 토큰·알림 이름은 탬퍼몽키 저장소에 보관 → 깃허브에서 새 판이 저절로 깔려도(토큰 빈칸) 그대로 씀
+  function keepSecret(name, typed) {
+    try {
+      if (typed) { GM_setValue(name, typed); return typed; }
+      return GM_getValue(name, '') || '';
+    } catch (e) { return typed || ''; }
+  }
+  const GITHUB_TOKEN = keepSecret('saved_github_token', GITHUB_TOKEN_INPUT);
+  const NTFY_TOPIC = keepSecret('saved_ntfy_topic', NTFY_TOPIC_INPUT);
 
   const DAY_START_HOUR = 7;  // 하루 시작 (07:00 ~ 다음날 07:00)
   const SPLIT_HOUR = 16;     // 감소가 시작된 기록이 07~15시면 2타임(오후물량, 08~16시 조회), 16시~다음날 06시면 1타임(아침물량, 17~07시 조회)
   const LONG_GAP_HOURS = 16; // 기록 사이가 이보다 길게 비면 기간불명으로 따로 표시
-  const HISTORY_KEEP_DAYS = 14; // 시간별 기록 보관 기간 (일별 판매량은 latest.json에 영구 보관)
+  const HISTORY_KEEP_DAYS = 15; // 시간별 기록 보관 기간 (지난 기록은 바뀐 시각만 data/archive 에 영구 보관, 일별 판매량은 latest.json에 영구 보관)
+
+  // ---------------- 네이버가 로그인 화면으로 보냈을 때 ----------------
+  // 자동조회 탭(#autotrack)이 로그인 화면으로 넘어가면: 바로 닫고, 1시간 동안 네이버 자동조회 탭을 전부 열자마자 닫음
+  // (로그인 창이 수십 개 쌓이는 것 방지). 직접 연 로그인 화면은 아무것도 안 함
+  const LOGIN_PAUSE_MS = 60 * 60000;
+  // 휴대폰 알림 (ntfy 앱, 무료). 성공하면 true
+  function notifyPhone(title, message) {
+    return new Promise((resolve) => {
+      if (!NTFY_TOPIC) { resolve(false); return; }
+      try {
+        GM_xmlhttpRequest({
+          method: 'POST',
+          url: 'https://ntfy.sh/',
+          headers: { 'Content-Type': 'application/json' },
+          data: JSON.stringify({ topic: NTFY_TOPIC, title, message, priority: 5, tags: ['warning'] }),
+          timeout: 8000,
+          onload: (r) => resolve(r.status >= 200 && r.status < 300),
+          onerror: () => resolve(false),
+          ontimeout: () => resolve(false),
+        });
+      } catch (e) { resolve(false); }
+    });
+  }
+  // Ver5.3: 상품 하나만 로그인을 요구하는 경우(성인 인증, 회원 전용, 판매 중지 등)에는 그 상품만 6시간 건너뜀
+  // 서로 다른 상품 3개가 15분 안에 로그인 화면으로 가면 그때만 진짜 로그인 풀림으로 보고 전체 1시간 쉼
+  // (Ver5.2까지는 상품 하나가 로그인을 요구해도 전체를 1시간 쉬어서, 10번째 상품 뒤로 수집이 모두 멈췄음)
+  const SKIP_ONE_MS = 6 * 60 * 60000;
+  const LOGIN_HIT_WINDOW_MS = 15 * 60000;
+  const LOGIN_DISTINCT_FOR_BLOCK = 3;
+  function productFromLoginUrl() {
+    // 로그인 화면 주소의 url=... 안에 원래 상품 주소가 들어 있음
+    let text = window.location.href;
+    for (let i = 0; i < 3; i++) { try { text = decodeURIComponent(text); } catch (e) { break; } }
+    const m = text.match(/(smartstore|brand)\.naver\.com\/([A-Za-z0-9_-]+)\/products\/(\d+)/);
+    return m ? { slug: m[2], no: m[3], url: `https://${m[1]}.naver.com/${m[2]}/products/${m[3]}` } : null;
+  }
+  if (window.location.hostname === 'nid.naver.com') {
+    const h = window.location.hash;
+    const fromHash = h === '#autotrack' || h === '#autotrack-fine';
+    let prod = productFromLoginUrl();
+    if (fromHash || prod) {
+      try { window.stop(); } catch (e) { /* 무시 */ }
+    }
+    if (fromHash) {
+      const now = Date.now();
+      const d = new Date();
+      const hm = `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+      const done = () => setTimeout(() => window.close(), 300);
+      let hits = [], skip = {};
+      try {
+        hits = (GM_getValue('login_hits', []) || []).filter((x) => now - x.at < LOGIN_HIT_WINDOW_MS);
+        skip = GM_getValue('login_skip', {}) || {};
+      } catch (e) { /* 무시 */ }
+      hits.push({ at: now, no: prod ? prod.no : '?' + now });
+      const distinct = new Set(hits.map((x) => x.no)).size;
+      try { GM_setValue('login_hits', hits); } catch (e) { /* 무시 */ }
+
+      if (prod && distinct < LOGIN_DISTINCT_FOR_BLOCK) {
+        // 이 상품만 건너뜀, 나머지 상품은 계속 조회
+        const first = !skip[prod.no] || (skip[prod.no].until || 0) < now - SKIP_ONE_MS;
+        skip[prod.no] = { until: now + SKIP_ONE_MS, at: now, url: prod.url, count: ((skip[prod.no] && skip[prod.no].count) || 0) + 1 };
+        try { GM_setValue('login_skip', skip); } catch (e) { /* 무시 */ }
+        console.log('[판매량추적] 이 상품만 로그인을 요구함, 6시간 건너뜀:', prod.url);
+        if (!first) { done(); return; }
+        setTimeout(done, 9000);
+        notifyPhone('상품 1개 로그인 요구', `${hm} ${prod.url} 상품만 네이버가 로그인 화면으로 보냈어요. 다른 상품은 계속 모으고, 이 상품만 6시간마다 다시 시도해요. 판매 중지·성인 인증·회원 전용 상품인지 확인해 주세요.`).then(done);
+        return;
+      }
+
+      // 여러 상품이 한꺼번에 로그인 화면으로 감 → 진짜 로그인 풀림, 전체 1시간 쉼
+      let already = false;
+      try { already = (GM_getValue('login_block_until', 0) || 0) > now; } catch (e) { /* 무시 */ }
+      try {
+        // 방금 하나씩 건너뛰기로 넣은 상품들은 로그인 풀림 때문이었으니 건너뛰기에서 뺌
+        Object.keys(skip).forEach((k) => { if (now - (skip[k].at || 0) < LOGIN_HIT_WINDOW_MS) delete skip[k]; });
+        GM_setValue('login_skip', skip);
+        GM_setValue('login_hits', []);
+        GM_setValue('login_block_until', now + LOGIN_PAUSE_MS);
+        GM_setValue('login_block_at', now);
+        GM_setValue('login_block_count', (GM_getValue('login_block_count', 0) || 0) + 1);
+      } catch (e) { /* 무시 */ }
+      console.log('[판매량추적] 네이버 로그인 화면으로 넘어감, 1시간 자동조회 쉼');
+      if (already) { done(); return; }
+      setTimeout(done, 9000); // 알림이 늦어도 9초 뒤에는 닫음
+      notifyPhone('네이버 로그인 풀림', `${hm} 네이버가 자동조회를 로그인 화면으로 보냈어요. 수집 PC 크롬에서 네이버 로그인(로그인 상태 유지) 후 대시보드에서 쉬기 풀기를 눌러주세요. 그전까지 1시간마다 다시 시도해요.`).then(done);
+    }
+    return;
+  }
 
   // 대시보드 페이지에서는 '판매로 인정' 저장만 대신 해줌 (이 스크립트가 깔린 컴퓨터만 인정 가능)
   const isDashboard = window.location.hostname === `${GITHUB_OWNER}.github.io`;
@@ -46,21 +146,61 @@
   // #autotrack-fine 은 10분 조회(도든 등 일부 스토어만) → 결과는 data/history_fine.json 에 따로 올림
   let autoMode = false;
   let fineMode = false;
+  // Ver5.5: #autotrack-keep = 대표님 PC '빠진 상품 채우기' 창. 결과는 대기열에 넣고 창은 닫지 않음 (대시보드가 다음 상품으로 넘김)
+  let keepMode = false;
   try {
     if (window.location.hash === '#autotrack') sessionStorage.setItem('autotrack', '1');
     if (window.location.hash === '#autotrack-fine') sessionStorage.setItem('autotrack', 'fine');
+    if (window.location.hash === '#autotrack-keep') sessionStorage.setItem('autotrack', 'keep');
     const st = sessionStorage.getItem('autotrack');
-    autoMode = st === '1' || st === 'fine';
+    autoMode = st === '1' || st === 'fine' || st === 'keep';
     fineMode = st === 'fine';
+    keepMode = st === 'keep';
   } catch (e) {
     autoMode = window.location.hash === '#autotrack' || window.location.hash === '#autotrack-fine';
     fineMode = window.location.hash === '#autotrack-fine';
   }
 
   function closeAutoTab() {
-    if (!autoMode) return;
+    if (!autoMode || keepMode) return;
     try { sessionStorage.removeItem('autotrack'); } catch (e) { /* 무시 */ }
     setTimeout(() => window.close(), 1500);
+  }
+
+  // ---------------- 조회 실패 기록 + 휴대폰 알림 (5.7) ----------------
+  // 탭이 재고를 못 받고 닫힐 때 화면 글자로 이유를 추정해서 남김 → 정리 페이지(#flush)가 모아서 알림
+  // 네이버 접속 불가 화면, 보안문자 화면은 보자마자 바로 알림 (같은 종류는 1시간에 한 번)
+  function failReason() {
+    let t = '';
+    try { t = (document.body && document.body.innerText) || ''; } catch (e) { /* 무시 */ }
+    if (!t.trim()) return { k: 'blank', r: '페이지가 안 열림 (인터넷, 크롬 문제)' };
+    if (/서비스 접속이 불가|접속이 원활하지|접속자가 많아/.test(t)) return { k: 'down', r: '네이버 접속 불가 화면' };
+    if (/자동입력|보안문자|captcha|로봇이 아닙니다|비정상적인 (접근|접속)|정상적인 접근이 아닙니다/i.test(t)) return { k: 'captcha', r: '네이버 보안 확인(사람 확인) 화면' };
+    if (/판매중지|판매 중지|판매종료|판매 종료|존재하지 않|삭제된 상품|찾을 수 없|페이지를 찾을/.test(t)) return { k: 'gone', r: '상품 판매중지·삭제' };
+    if (/오류가 발생|일시적인 오류|잠시 후 다시/.test(t)) return { k: 'error', r: '네이버 오류 화면' };
+    return { k: 'nodata', r: '화면은 열렸는데 재고 데이터가 안 옴' };
+  }
+  function recordFail() {
+    if (!autoMode || keepMode) return;
+    const now = Date.now();
+    const fr = failReason();
+    const url = window.location.href.replace(/#.*$/, '');
+    try {
+      const log = (GM_getValue('fail_log', []) || []).filter((x) => now - x.t < 2 * 86400000);
+      log.push({ t: now, url, k: fr.k, r: fr.r, fine: !!fineMode });
+      GM_setValue('fail_log', log.slice(-800));
+    } catch (e) { /* 무시 */ }
+    console.log('[판매량추적] 조회 실패:', fr.r, url);
+    if (fr.k === 'down' || fr.k === 'captcha') {
+      let last = 0;
+      try { last = GM_getValue('alert_at_' + fr.k, 0) || 0; } catch (e) { /* 무시 */ }
+      if (now - last > 60 * 60000) {
+        try { GM_setValue('alert_at_' + fr.k, now); } catch (e) { /* 무시 */ }
+        const d = new Date(now);
+        const hm = `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+        notifyPhone(fr.k === 'down' ? '네이버 접속 불가 화면' : '네이버 보안 확인 화면', `${hm} 자동조회 중 ${fr.r}이 떴어요. ${url}\n네이버가 잠깐 막은 걸 수 있어요. 이번 시간 조회 결과를 정리 페이지가 따로 알려줘요.`);
+      }
+    }
   }
 
   if (autoMode) {
@@ -77,16 +217,18 @@
         console.log('[판매량추적] 재시도해도 데이터 없음, 탭 닫기');
         try { sessionStorage.removeItem('autotrack_retry'); } catch (e) { /* 무시 */ }
         noteSmartstoreFail();
+        recordFail();
         closeAutoTab();
       }
     }, 15000);
     // 혹시 멈춰도 30초 뒤에는 닫기 (예전 3분)
-    setTimeout(() => { if (!finished && !handled) { noteSmartstoreFail(); closeAutoTab(); } }, 30000);
+    setTimeout(() => { if (!finished && !handled) { noteSmartstoreFail(); recordFail(); closeAutoTab(); } }, 30000);
   }
 
   // ---------------- 날짜 계산 ----------------
   const pad = (n) => String(n).padStart(2, '0');
   const ymd = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  const toDateKey = (k) => { const [a, b = '00:00'] = String(k).split('T'); const [y, m, dd] = a.split('-').map(Number); const [h, mi] = b.split(':').map(Number); return new Date(y, m - 1, dd, h || 0, mi || 0).getTime(); };
 
   // ---------------- 스마트스토어 연속 실패 시 30분 쉬기 ----------------
   // 자동조회 중 스마트스토어 페이지가 10분 안에 5번 재고를 못 받으면 30분 동안 스마트스토어 자동조회 탭은 열자마자 닫음
@@ -107,7 +249,30 @@
       }
     } catch (e) { /* 무시 */ }
   }
-  if (autoMode && !fineMode && isSmartstore && productNo) {
+  // 로그인 요구로 쉬는 중이면 스마트스토어, 브랜드스토어, 10분 조회 탭 전부 열자마자 닫음
+  if (autoMode && !keepMode && productNo) {
+    let lu = 0;
+    try { lu = GM_getValue('login_block_until', 0) || 0; } catch (e) { /* 무시 */ }
+    if (lu > Date.now()) {
+      console.log('[판매량추적] 네이버 로그인 요구로 쉬는 중이라 바로 닫음');
+      try { window.stop(); } catch (e) { /* 무시 */ }
+      finished = true;
+      closeAutoTab();
+      return;
+    }
+  }
+  if (autoMode && !keepMode && productNo) {
+    let sk = null;
+    try { sk = (GM_getValue('login_skip', {}) || {})[productNo]; } catch (e) { /* 무시 */ }
+    if (sk && sk.until > Date.now()) {
+      console.log('[판매량추적] 이 상품은 로그인을 요구해서 잠시 건너뜀');
+      try { window.stop(); } catch (e) { /* 무시 */ }
+      finished = true;
+      closeAutoTab();
+      return;
+    }
+  }
+  if (autoMode && !fineMode && !keepMode && isSmartstore && productNo) {
     let until = 0;
     try { until = GM_getValue('ss_block_until', 0) || 0; } catch (e) { /* 무시 */ }
     if (until > Date.now()) {
@@ -209,10 +374,10 @@
       const ts = Object.keys(rec).sort();
       for (let i = 1; i < ts.length; i++) {
         const d = rec[ts[i - 1]] - rec[ts[i]];
-        if (d > 0 && isBig(key, d, DETECT.BIG_DROP)) {
+        if (d > 0 && (d >= 500 || isBig(key, d, DETECT.BIG_DROP))) { // 한 번 조회 사이 500개 이상 줄면 판매 아님
           (out[key] = out[key] || {})[ts[i]] = {
             d,
-            why: [`${rec[ts[i - 1]].toLocaleString()}개에서 ${rec[ts[i]].toLocaleString()}개로 한 번에 ${d.toLocaleString()}개 줄어듦 (${DETECT.BIG_DROP}박스 또는 m 이상)`],
+            why: [`${rec[ts[i - 1]].toLocaleString()}개에서 ${rec[ts[i]].toLocaleString()}개로 한 번에 ${d.toLocaleString()}개 줄어듦 (${d >= 500 ? '한 번 조회에 500개 이상' : `${DETECT.BIG_DROP}박스 또는 m 이상`})`],
           };
         }
       }
@@ -423,6 +588,39 @@
   }
 
   // ---------------- 메인 처리 ----------------
+
+  // ---------------- 15일 지난 시간별 기록 보관 (재고가 바뀐 시각만, 월별 파일 data/archive/YYYY-MM.json, 영구) ----------------
+  // pruned = { 옵션키: { 시각: 재고 } } 지우기 직전에 바뀐 것만 모은 것
+  function collectPruned(rec, cutoffStr, key, pruned) {
+    let prevV;
+    Object.keys(rec).sort().forEach((t) => {
+      if (t >= cutoffStr) return;
+      if (prevV === undefined || rec[t] !== prevV) (pruned[key] = pruned[key] || {})[t] = rec[t];
+      prevV = rec[t];
+      delete rec[t];
+    });
+  }
+  async function saveArchive(pruned, label) {
+    const byMonth = {};
+    Object.entries(pruned).forEach(([key, r]) => Object.entries(r).forEach(([t, v]) => {
+      ((byMonth[t.slice(0, 7)] = byMonth[t.slice(0, 7)] || {})[key] = byMonth[t.slice(0, 7)][key] || {})[t] = v;
+    }));
+    for (const m of Object.keys(byMonth).sort()) {
+      await updateJsonFile(`data/archive/${m}.json`, (arc) => {
+        Object.entries(byMonth[m]).forEach(([key, r]) => {
+          const a = arc[key] || {};
+          Object.keys(r).sort().forEach((t) => {
+            const before = Object.keys(a).filter((x) => x < t).sort().pop();
+            if (before && a[before] === r[t]) return; // 이미 같은 재고로 남아 있으면 생략
+            a[t] = r[t];
+          });
+          arc[key] = a;
+        });
+        return arc;
+      }, `지난 시간별 기록 보관 ${m} ${label}`);
+    }
+  }
+
   // ---------------- 여러 상품을 한 번에 깃허브에 올리기 ----------------
   // entry = { channelId, productNo, storeName, productName, nowKey, today, options: [{id, name, stock}] }
   async function uploadEntries(entries) {
@@ -435,6 +633,7 @@
     const keyOf = (en, opt) => `${en.channelId}_${en.productNo}_${opt.id}`;
     const label = entries.length === 1 ? entries[0].storeName : `${entries.length}개 상품`;
     const stamp = entries[0].nowKey;
+    let pruned = {};
 
     await updateJsonFile(
       'data/history.json',
@@ -450,20 +649,24 @@
         // 밀린 결과가 많으면 같은 옵션이 여러 시간치 들어오므로 옵션마다 한 번만 계산 (화면 멈춤 방지)
         const keys = new Set();
         entries.forEach((en) => en.options.forEach((opt) => keys.add(keyOf(en, opt))));
+        pruned = {}; // 저장 재시도 때마다 새로 모음
         keys.forEach((key) => {
           const rec = history[key];
           // 오래된 기록을 지우기 전에 일별 판매량부터 계산해 둠
           dailyMap[key] = computeFinishedDays(rec, now, flags[key] || {}, key);
-          Object.keys(rec).forEach((t) => { if (t < cutoffStr) delete rec[t]; });
+          collectPruned(rec, cutoffStr, key, pruned);
         });
         return history;
       },
       `판매량 업데이트 ${label} ${stamp}`
     );
 
+    // Ver5.8: 옵션명이 바뀐 것 모음 (도든이 품절되면 옵션명에 '12/04 순차발송' 같은 재입고 날짜를 붙임)
+    let nameChanges = [];
     await updateJsonFile(
       'data/latest.json',
       (latest) => {
+        nameChanges = []; // 저장 재시도 때마다 새로 모음
         // 같은 옵션이 여러 시간치면 가장 늦은 시간 값이 마지막에 들어가게 시간순 정렬
         entries.slice().sort((x, y) => (x.nowKey < y.nowKey ? -1 : x.nowKey > y.nowKey ? 1 : 0)).forEach((en) => en.options.forEach((opt) => {
           const key = keyOf(en, opt);
@@ -480,6 +683,9 @@
             // 기준 기록이 남아 있는 날은 새로 계산한 값으로, 아니면 기존 보관값 유지
             if (r.base || !daily[day] || !daily[day].t1) daily[day] = compactDay(r);
           });
+          if (old.optionName && opt.name && old.optionName !== opt.name) {
+            nameChanges.push({ key, store: en.storeName, at: en.nowKey, from: old.optionName, to: opt.name, fromDate: old.date, stock: opt.stock });
+          }
           latest[key] = {
             store: en.storeName,
             product: en.productNo,
@@ -496,6 +702,25 @@
       },
       `판매량 업데이트 ${label} ${stamp.slice(0, 10)}`
     );
+    // 옵션명 변경 기록 data/option_names.json { 옵션키: [[시각, 옵션명], ...] } (대시보드 품절·재입고 표시용, 알림은 안 보냄)
+    if (nameChanges.length) {
+      try {
+        await updateJsonFile('data/option_names.json', (names) => {
+          names = names || {};
+          nameChanges.forEach((c) => {
+            const list = names[c.key] || [];
+            if (!list.length) list.push([`${c.fromDate || c.at.slice(0, 10)}T00:00`, c.from]);
+            if (list[list.length - 1][1] !== c.to) list.push([c.at, c.to]);
+            names[c.key] = list;
+          });
+          return names;
+        }, `옵션명 변경 ${label} ${stamp.slice(0, 10)}`);
+      } catch (e) { console.log('[판매량추적] 옵션명 변경 기록 실패', e); }
+    }
+    // 지운 기록 중 바뀐 것만 월별 보관 파일에 (실패해도 판매량 업로드에는 영향 없음)
+    if (Object.keys(pruned).length) {
+      try { await saveArchive(pruned, label); } catch (e) { console.log('[판매량추적] 지난 기록 보관 실패', e); }
+    }
   }
 
   // ---------------- 상품 페이지 처리 ----------------
@@ -509,6 +734,10 @@
     handled = true;
     try { sessionStorage.removeItem('autotrack_retry'); } catch (e) { /* 무시 */ }
     if (isSmartstore && autoMode && !fineMode) { try { GM_setValue('ss_fail_times', []); } catch (e) { /* 무시 */ } }
+    try {
+      const sk = GM_getValue('login_skip', {}) || {};
+      if (sk[productNo]) { delete sk[productNo]; GM_setValue('login_skip', sk); }
+    } catch (e) { /* 무시 */ }
 
     if (document.readyState === 'loading') {
       await new Promise((r) => document.addEventListener('DOMContentLoaded', r));
@@ -560,7 +789,34 @@
   // ---------------- 정리용 페이지: 대기열에 쌓인 상품을 한꺼번에 깃허브에 올림 ----------------
   const pendingKeys = () => GM_listValues().filter((k) => k.startsWith('pending_'));
 
+  // 이번 시간 조회 결과 정리 알림: 실패가 3개 이상이거나 결과가 0개면 휴대폰 알림
+  async function reportRun(startAt, okCount, uploadErr) {
+    const now = Date.now();
+    let log = [];
+    try { log = (GM_getValue('fail_log', []) || []).filter((x) => !x.fine && x.t > startAt - 50 * 60000 && x.t <= now); } catch (e) { /* 무시 */ }
+    const byUrl = {};
+    log.forEach((x) => { byUrl[x.url] = x; }); // 같은 상품은 한 번만
+    const fails = Object.values(byUrl);
+    const d = new Date(now);
+    const hm = `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+    const lines = [];
+    if (uploadErr) lines.push(`깃허브 업로드 실패: ${uploadErr} (결과는 보관했다가 다음 조회 때 다시 올려요)`);
+    if (fails.length >= 3 || (!okCount && fails.length) ) {
+      const cnt = {};
+      fails.forEach((x) => { cnt[x.r] = (cnt[x.r] || 0) + 1; });
+      lines.push(`성공 ${okCount}개, 실패 ${fails.length}개`);
+      Object.entries(cnt).sort((a, b) => b[1] - a[1]).forEach(([r, n]) => lines.push(`· ${r} ${n}개`));
+      fails.slice(0, 5).forEach((x) => lines.push(`  ${x.url.replace(/^https:\/\//, '')}`));
+      if (fails.length > 5) lines.push(`  외 ${fails.length - 5}개`);
+    } else if (!okCount && !uploadErr) {
+      lines.push('이번 시간 조회 결과가 0개예요. 상품 탭이 안 열렸거나 전부 막혔을 수 있어요 (크롬, 탬퍼몽키, 로그인 확인).');
+    }
+    if (!lines.length) return;
+    await notifyPhone(uploadErr ? '네이버 조회 업로드 실패' : '네이버 조회 문제', `${hm} 정리\n${lines.join('\n')}`);
+  }
+
   async function flushPending() {
+    const flushStart = Date.now();
     const box = document.createElement('div');
     box.style.cssText = 'position:fixed;top:12px;right:12px;z-index:99999;background:#111;color:#fff;padding:12px 16px;border-radius:8px;font:14px sans-serif;';
     const say = (t) => { box.textContent = '[판매량추적] ' + t; console.log('[판매량추적] ' + t); };
@@ -592,20 +848,25 @@
 
     const keys = pendingKeys();
     const entries = keys.map((k) => GM_getValue(k)).filter(Boolean);
+    const okNow = new Set(entries.filter((en) => en && en.nowKey && toDateKey(en.nowKey) > flushStart - 70 * 60000).map((en) => en.productNo)).size;
     if (!entries.length) {
       say('올릴 결과 없음');
+      await reportRun(flushStart, 0, '');
     } else {
+      await reportRun(flushStart, okNow, ''); // 실패한 상품 알림은 업로드 전에 바로
       say(`${entries.length}개 상품을 깃허브에 올리는 중...`);
-      let ok = false;
+      let ok = false, lastErr = '';
       for (let attempt = 1; attempt <= 3 && !ok; attempt++) {
         try {
           await uploadEntries(entries);
           ok = true;
         } catch (e) {
-          say(`업로드 실패 ${attempt}/3: ${(e && e.message) || e}`);
+          lastErr = String((e && e.message) || e).slice(0, 120);
+          say(`업로드 실패 ${attempt}/3: ${lastErr}`);
           if (attempt < 3) await sleep(30000);
         }
       }
+      if (!ok) await notifyPhone('네이버 조회 업로드 실패', `깃허브에 못 올렸어요: ${lastErr}\n결과는 보관했다가 다음 조회 때 다시 올려요.`);
       if (ok) {
         keys.forEach((k) => GM_deleteValue(k));
         say(`${entries.length}개 상품 업로드 완료`);
@@ -645,20 +906,25 @@
     const cutoffStr = ymd(cutoff);
     try {
       say(`${entries.length}개 상품 올리는 중...`);
+      let prunedF = {};
       await updateJsonFile('data/history_fine.json', (fine) => {
+        prunedF = {};
         entries.forEach((en) => en.options.forEach((opt) => {
           const key = `${en.channelId}_${en.productNo}_${opt.id}`;
           const rec = fine[key] || {};
           const ts = Object.keys(rec).sort();
           const prev = ts.length ? rec[ts[ts.length - 1]] : null;
           if (prev !== opt.stock) rec[en.nowKey] = opt.stock; // 바뀐 때만 기록
-          Object.keys(rec).forEach((t) => { if (t < cutoffStr) delete rec[t]; });
+          collectPruned(rec, cutoffStr, key, prunedF);
           fine[key] = rec;
         }));
         // 마지막으로 10분 조회한 시각 (재고가 안 바뀌어도 대시보드에 최근 확인 시각을 보여주려고)
         fine._meta = { last: entries[entries.length - 1].nowKey, store: entries[0].storeName };
         return fine;
       }, `10분 조회 ${entries[0].storeName} ${entries[entries.length - 1].nowKey}`);
+      if (Object.keys(prunedF).length) {
+        try { await saveArchive(prunedF, '10분 조회'); } catch (e) { console.log('[판매량추적] 지난 10분 기록 보관 실패', e); }
+      }
       keys.forEach((k) => GM_deleteValue(k));
       say(`${entries.length}개 상품 업로드 완료`);
     } catch (e) {
@@ -669,6 +935,11 @@
   }
 
   // ---------------- 대시보드 연결 (판매 인정 내역을 깃허브 data/approved.json 에 저장) ----------------
+  // 오늘의집 대시보드에서는 오늘의집 추적기에게 휴대폰 알림 이름만 넘겨줌 (오늘의집도 같은 ntfy로 알림)
+  if (isDashboard && /\/ohouse\//.test(window.location.pathname) && NTFY_TOPIC) {
+    const send = () => window.postMessage({ from: 'cs-tracker', type: 'ntfyTopic', topic: NTFY_TOPIC }, '*');
+    setTimeout(send, 1500); setTimeout(send, 5000);
+  }
   if (isDashboard && window.location.hash === '#flush') {
     flushPending();
     return;
@@ -683,7 +954,51 @@
     window.addEventListener('message', async (ev) => {
       const m = ev.data;
       if (!m || m.from !== 'cs-dashboard') return;
-      if (m.type === 'ping') { reply({ type: 'pong', token: GITHUB_TOKEN }); return; }
+      if (m.type === 'ping') {
+        let lb = 0, lu = 0;
+        try { lb = GM_getValue('login_block_at', 0) || 0; lu = GM_getValue('login_block_until', 0) || 0; } catch (e) { /* 무시 */ }
+        let skip = {};
+        try { skip = GM_getValue('login_skip', {}) || {}; } catch (e) { /* 무시 */ }
+        const skipList = Object.values(skip).filter((x) => x && x.until > Date.now());
+        reply({ type: 'pong', token: GITHUB_TOKEN, loginBlockAt: lb, loginBlockUntil: lu, loginSkip: skipList, trackerVersion: '5.5' });
+        return;
+      }
+      if (m.type === 'testNotify') {
+        const ok = await notifyPhone('알림 테스트', '판매량 추적 수집 PC에서 보낸 테스트 알림이에요. 이게 보이면 로그인 풀림 알림도 이렇게 와요.');
+        reply({ type: 'notifyResult', ok, hasTopic: !!NTFY_TOPIC });
+        return;
+      }
+      if (m.type === 'flushNow') {
+        // Ver5.5: '빠진 상품 채우기'가 모은 대기열을 지금 깃허브에 올림 (창 안 닫음)
+        const keys = pendingKeys();
+        const entries = keys.map((k) => GM_getValue(k)).filter(Boolean);
+        if (!entries.length) { reply({ type: 'flushDone', ok: true, n: 0 }); return; }
+        try {
+          await uploadEntries(entries);
+          keys.forEach((k) => GM_deleteValue(k));
+          reply({ type: 'flushDone', ok: true, n: entries.length });
+        } catch (e) {
+          reply({ type: 'flushDone', ok: false, n: entries.length, error: String((e && e.message) || e) });
+        }
+        return;
+      }
+      if (m.type === 'pendingCount') { reply({ type: 'pendingCount', n: pendingKeys().length }); return; }
+      if (m.type === 'setSecrets') {
+        // Ver5.4: 탬퍼몽키 편집 화면을 열지 않고 대시보드에서 연결 코드(토큰)·알림 이름을 넣음
+        try {
+          const t = String(m.token || '').trim();
+          const n = String(m.topic || '').trim();
+          if (t) GM_setValue('saved_github_token', t);
+          if (n) GM_setValue('saved_ntfy_topic', n);
+          reply({ type: 'secretsSaved', ok: !!t || !!n });
+        } catch (e) { reply({ type: 'secretsSaved', ok: false }); }
+        return;
+      }
+      if (m.type === 'clearLoginBlock') {
+        try { GM_setValue('login_block_until', 0); GM_setValue('login_block_at', 0); GM_setValue('login_skip', {}); GM_setValue('login_hits', []); } catch (e) { /* 무시 */ }
+        reply({ type: 'loginBlockCleared' });
+        return;
+      }
       if (m.type === 'units' && m.map) { unitMap = m.map; try { GM_setValue('unitMap', unitMap); } catch (e) { /* 무시 */ } return; }
       if (m.type === 'saveCategories') {
         try {
