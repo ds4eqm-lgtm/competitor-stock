@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         스마트스토어 판매량 추적기
 // @namespace    competitor-stock-tracker
-// @version      5.7
+// @version      5.8
 // @description  상품페이지가 스스로 불러오는 옵션별 재고 데이터를 읽어서 옵션 단위로 판매추정을 깃허브에 자동 기록
 // @match        https://smartstore.naver.com/*/products/*
 // @match        https://brand.naver.com/*/products/*
@@ -661,9 +661,12 @@
       `판매량 업데이트 ${label} ${stamp}`
     );
 
+    // Ver5.8: 옵션명이 바뀐 것 모음 (도든이 품절되면 옵션명에 '12/04 순차발송' 같은 재입고 날짜를 붙임)
+    let nameChanges = [];
     await updateJsonFile(
       'data/latest.json',
       (latest) => {
+        nameChanges = []; // 저장 재시도 때마다 새로 모음
         // 같은 옵션이 여러 시간치면 가장 늦은 시간 값이 마지막에 들어가게 시간순 정렬
         entries.slice().sort((x, y) => (x.nowKey < y.nowKey ? -1 : x.nowKey > y.nowKey ? 1 : 0)).forEach((en) => en.options.forEach((opt) => {
           const key = keyOf(en, opt);
@@ -680,6 +683,9 @@
             // 기준 기록이 남아 있는 날은 새로 계산한 값으로, 아니면 기존 보관값 유지
             if (r.base || !daily[day] || !daily[day].t1) daily[day] = compactDay(r);
           });
+          if (old.optionName && opt.name && old.optionName !== opt.name) {
+            nameChanges.push({ key, store: en.storeName, at: en.nowKey, from: old.optionName, to: opt.name, fromDate: old.date, stock: opt.stock });
+          }
           latest[key] = {
             store: en.storeName,
             product: en.productNo,
@@ -696,6 +702,30 @@
       },
       `판매량 업데이트 ${label} ${stamp.slice(0, 10)}`
     );
+    // 옵션명 변경 기록 data/option_names.json { 옵션키: [[시각, 옵션명], ...] } + 도든이면 휴대폰 알림
+    if (nameChanges.length) {
+      try {
+        await updateJsonFile('data/option_names.json', (names) => {
+          names = names || {};
+          nameChanges.forEach((c) => {
+            const list = names[c.key] || [];
+            if (!list.length) list.push([`${c.fromDate || c.at.slice(0, 10)}T00:00`, c.from]);
+            if (list[list.length - 1][1] !== c.to) list.push([c.at, c.to]);
+            names[c.key] = list;
+          });
+          return names;
+        }, `옵션명 변경 ${label} ${stamp.slice(0, 10)}`);
+      } catch (e) { console.log('[판매량추적] 옵션명 변경 기록 실패', e); }
+      const dodeun = nameChanges.filter((c) => c.store === '도든');
+      if (dodeun.length) {
+        const hasDate = (t) => /\d{1,2}\s*[\/.월]\s*\d{1,2}\s*일?[^\d]{0,8}?(순차|발송|출고|입고|배송)/.test(t || '');
+        const lines = dodeun.map((c) => {
+          const tag = hasDate(c.to) && !hasDate(c.from) ? '[품절·재입고 예고]' : !hasDate(c.to) && hasDate(c.from) ? '[재입고 날짜 빠짐]' : hasDate(c.to) ? '[재입고 날짜 바뀜]' : '[옵션명 변경]';
+          return `${tag} ${c.from} → ${c.to} (지금 재고 ${c.stock}개)`;
+        });
+        await notifyPhone('도든 옵션명 변경', `${stamp.slice(5, 16).replace('T', ' ')}\n${lines.join('\n')}`);
+      }
+    }
     // 지운 기록 중 바뀐 것만 월별 보관 파일에 (실패해도 판매량 업로드에는 영향 없음)
     if (Object.keys(pruned).length) {
       try { await saveArchive(pruned, label); } catch (e) { console.log('[판매량추적] 지난 기록 보관 실패', e); }

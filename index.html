@@ -156,6 +156,16 @@
   .rg-days td, .rg-days th { padding:3px 8px; border-bottom:1px solid #eee; text-align:right; }
   .rg-days td:first-child, .rg-days th:first-child { text-align:left; }
   .recs .r.fine { background:#fef08a; border-radius:4px; }
+  .rs-badge { display:inline-block; margin-left:4px; padding:0 6px; border-radius:4px; background:#fee2e2; color:#b91c1c; font-size:11px; font-weight:700; white-space:nowrap; }
+  .rs-cal { display:block; font-size:10px; line-height:1.3; }
+  .rs-cal b { display:inline-block; padding:0 3px; border-radius:3px; color:#fff; margin-right:2px; }
+  .rs-cal .so, .rs-box .so { background:#dc2626; }
+  .rs-cal .rs, .rs-box .rs { background:#2563eb; }
+  .rs-box .nz { background:#9ca3af; color:#fff; border-radius:4px; padding:0 6px; font-weight:700; font-size:12px; }
+  .rs-box { border:1px solid #fecaca; background:#fff7f7; border-radius:8px; padding:8px 10px; margin-bottom:10px; font-size:13px; }
+  .rs-box .rs-t { font-weight:800; color:#b91c1c; margin-bottom:4px; }
+  .rs-box .rs-r { display:flex; flex-wrap:wrap; gap:4px 10px; align-items:center; padding:3px 0; border-top:1px dashed #fecaca; }
+  .rs-box .so, .rs-box .rs { color:#fff; border-radius:4px; padding:0 6px; font-weight:700; font-size:12px; }
   .fine-t { background:#fef08a; border-radius:4px; padding:1px 4px; }
   .unit-ed { font-size:12px; color:#444; background:#f8fafc; border:1px solid #e5e7eb; border-radius:8px; padding:8px 10px; margin-bottom:8px; line-height:1.9; }
   .unit-ed select, .unit-ed input, .unit-ed button { font-size:12px; padding:3px 6px; border:1px solid #ccc; border-radius:6px; background:#fff; }
@@ -257,6 +267,7 @@
         </span>
       </div>
       <div class="count" id="count"></div>
+      <div id="restockBox"></div>
       <div id="rgTotal"></div>
       <table>
         <thead>
@@ -1031,6 +1042,80 @@ function buildDayData(now) {
 }
 
 // ---------------- 필터 ----------------
+// ---------------- 품절·재입고 표시 (옵션명에 '12/04 순차발송' 같은 날짜가 붙은 경우) ----------------
+// data/option_names.json { 옵션키: [[바뀐 시각, 옵션명], ...] } 탬퍼몽키가 옵션명이 바뀔 때마다 기록
+let optNames = {};
+let restockCache = null;
+const RESTOCK_RE = /(\d{1,2})\s*[\/.월]\s*(\d{1,2})\s*일?[^\d]{0,8}?(순차|발송|출고|입고|배송)/;
+function parseRestock(name, atTs) {
+  const m = String(name || '').match(RESTOCK_RE);
+  if (!m) return null;
+  const mo = Number(m[1]), da = Number(m[2]);
+  if (mo < 1 || mo > 12 || da < 1 || da > 31) return null;
+  const at = toDate(atTs);
+  let y = at.getFullYear();
+  if (mo < at.getMonth() + 1 - 2) y += 1; // 12월에 '1/5 발송' 이면 다음 해
+  return `${y}-${String(mo).padStart(2, '0')}-${String(da).padStart(2, '0')}`;
+}
+// 옵션마다 재입고 예고 구간: { key, at(이름 바뀐 시각), until(이름이 다시 바뀐 시각), date(출고 예정일), soldOut(품절된 시각), back(실제로 재고가 다시 생긴 시각) }
+function restockEvents() {
+  if (restockCache) return restockCache;
+  const out = [];
+  Object.entries(optNames || {}).forEach(([key, list]) => {
+    if (!itemByKey[key] || !Array.isArray(list)) return;
+    list.forEach(([ts, name], i) => {
+      const date = parseRestock(name, ts);
+      if (!date) return;
+      const until = list[i + 1] ? list[i + 1][0] : null;
+      const es = fullSorted(key);
+      const atD = toDate(ts);
+      // 품절일: 이름 바뀌기 7일 전 ~ 하루 뒤 사이에 재고가 0이 된 마지막 시각
+      const lim = new Date(atD.getTime() + 86400000);
+      const low = new Date(atD.getTime() - 7 * 86400000);
+      let soldOut = null;
+      for (let j = 1; j < es.length && es[j].dt <= lim; j++) if (es[j].dt >= low && es[j].v === 0 && es[j - 1].v > 0) soldOut = es[j].dt;
+      // 실제 재입고: 품절 뒤 재고가 처음 다시 생긴 시각
+      let back = null;
+      if (soldOut) for (let j = 1; j < es.length; j++) if (es[j].dt > soldOut && es[j].v > 0 && es[j - 1].v === 0) { back = es[j].dt; break; }
+      out.push({ key, it: itemByKey[key], at: ts, until, date, name, soldOut, back });
+    });
+  });
+  out.sort((a, b) => (a.at < b.at ? 1 : -1));
+  return (restockCache = out);
+}
+const mdx = (d) => `${d.getMonth() + 1}/${d.getDate()}`;
+// 이 날짜가 품절~재입고 구간에 들어가는 이벤트
+function restockOn(key, day) {
+  return restockEvents().find((e) => e.key === key && ymd(e.soldOut || toDate(e.at)) <= day && day <= (e.back ? ymd(e.back) : e.until ? ymd(toDate(e.until)) : e.date));
+}
+function restockBadge(key, day) {
+  const e = restockOn(key, day);
+  if (!e) return '';
+  return ` <span class="rs-badge" title="옵션명에 재입고 날짜가 붙음: ${esc(e.name)}\n이름 바뀐 시각 ${e.at.replace('T', ' ')}">${e.soldOut ? `품절 ${mdx(e.soldOut)}` : '재고는 안 비움'} → ${Number(e.date.slice(5, 7))}/${Number(e.date.slice(8))} 재입고 출고${e.back ? ` · 재고 들어옴 ${mdx(e.back)}` : ''}</span>`;
+}
+// 달력 칸: 그날 품절된 옵션 수, 그날 재입고 출고 예정인 옵션 수 (위에서 고른 스토어 기준)
+function restockCalHtml(day) {
+  const ev = restockEvents().filter((e) => matchFilter(e.it));
+  const so = ev.filter((e) => e.soldOut && ymd(e.soldOut) === day).length;
+  const rs = ev.filter((e) => e.date === day).length;
+  if (!so && !rs) return '';
+  return `<span class="rs-cal">${so ? `<b class="so">품절 ${so}</b>` : ''}${rs ? `<b class="rs">재입고 ${rs}</b>` : ''}</span>`;
+}
+// 표 위 요약: 최근 45일 안의 품절·재입고 예고
+function renderRestockBox() {
+  const box = document.getElementById('restockBox');
+  if (!box) return;
+  const lim = new Date(); lim.setDate(lim.getDate() - 45);
+  const ev = restockEvents().filter((e) => matchFilter(e.it) && toDate(e.at) >= lim);
+  if (!ev.length) { box.innerHTML = ''; return; }
+  const today = ymd(new Date());
+  box.innerHTML = `<div class="rs-box"><div class="rs-t">품절·재입고 예고 ${ev.length}건 <span class="small">(옵션명에 '12/04 순차발송' 같은 날짜가 붙은 옵션, 최근 45일)</span></div>` + ev.map((e) => {
+    const cur = e.it.stock;
+    const state = e.back ? `재고 들어옴 ${mdx(e.back)}` : e.until ? `이름에서 날짜 빠짐 ${e.until.slice(5, 10).replace('-', '/')}` : cur === 0 ? (e.date < today ? '출고 예정일 지남, 아직 재고 0' : '품절중') : `재고 ${Number(cur).toLocaleString()}개`;
+    return `<div class="rs-r"><b>${esc(e.it.store)}</b> <span>${esc(e.it.optionName)}</span> <span class="${e.soldOut ? 'so' : 'nz'}">${e.soldOut ? `품절 ${mdx(e.soldOut)}` : '재고는 안 비움'}</span> <span class="rs">재입고 출고 ${Number(e.date.slice(5, 7))}/${Number(e.date.slice(8))}</span> <span class="small">이름 바뀜 ${e.at.slice(5, 16).replace('-', '/').replace('T', ' ')} · ${state}</span></div>`;
+  }).join('') + '</div>';
+}
+
 function matchFilter(it) {
   if (activeStore !== null && it.store !== activeStore) return false;
   if (activeCat !== null && catOf(it) !== activeCat) return false;
@@ -1247,7 +1332,7 @@ function renderCalendar() {
     const style = alpha ? `style="background:rgba(59,130,246,${alpha.toFixed(2)})"` : '';
     html += `<div class="${cls.join(' ')}" data-day="${day}" ${style}>
       <span class="n">${d}</span>${day === currentDay ? '<span class="live">진행중</span>' : ''}
-      ${has ? calCellNums(day) : ''}${has ? calRevHtml(day) : ''}
+      ${has ? calCellNums(day) : ''}${has ? calRevHtml(day) : ''}${restockCalHtml(day)}
     </div>`;
   }
   const cal = document.getElementById('cal');
@@ -1315,7 +1400,7 @@ function ensureArchive(months) {
     archiveState[m] = 'loading';
     fetchRepoFile(`data/archive/${m}.json`).then((f) => { try { archiveData[m] = JSON.parse(f.text || '{}'); } catch (e) { archiveData[m] = {}; } })
       .catch(() => { archiveData[m] = {}; })
-      .then(() => { archiveState[m] = 'done'; Object.keys(fullRecCache).forEach((k) => delete fullRecCache[k]); Object.keys(incCache).forEach((k) => delete incCache[k]); Object.keys(incBigCache).forEach((k) => delete incBigCache[k]); Object.keys(fullSortedCache).forEach((k) => delete fullSortedCache[k]); renderAll(); });
+      .then(() => { archiveState[m] = 'done'; Object.keys(fullRecCache).forEach((k) => delete fullRecCache[k]); Object.keys(incCache).forEach((k) => delete incCache[k]); Object.keys(incBigCache).forEach((k) => delete incBigCache[k]); Object.keys(fullSortedCache).forEach((k) => delete fullSortedCache[k]); restockCache = null; renderAll(); });
   });
   return false;
 }
@@ -1698,7 +1783,7 @@ function renderTable() {
     const last = lastRecord(r.it.key);
     html += `<tr class="row" data-key="${esc(r.it.key)}" style="background:${c ? c.bg : '#fff'}">
       <td style="font-weight:600;border-left:6px solid ${c ? c.accent : 'transparent'};white-space:nowrap">${rowFlags(r)}${esc(r.store)}</td>
-      <td>${productUrl[String(r.it.product)] ? `<a class="opt-link" href="${esc(productUrl[String(r.it.product)])}" target="_blank" rel="noopener" title="상품 페이지 새 탭으로 열기">${esc(r.optionName)}</a>` : esc(r.optionName)}</td>
+      <td>${productUrl[String(r.it.product)] ? `<a class="opt-link" href="${esc(productUrl[String(r.it.product)])}" target="_blank" rel="noopener" title="상품 페이지 새 탭으로 열기">${esc(r.optionName)}</a>` : esc(r.optionName)}${restockBadge(r.it.key, selectedDay)}</td>
       <td class="num">${priceCell(r.it.key, r.price)}</td>
       <td class="num ${hi}">${soldCell(r.v, r.it.key)}${r.v && unitNote(r.it.key) ? `<br><span class="small">${unitNote(r.it.key)}</span>` : ''}</td>
       <td class="num" style="color:#047857;font-weight:600">${r.rev > 0 ? fmtWonFull(r.rev) : r.v && r.price < 0 && soldOf(r.it.key, r.v) > 0 ? '<span class="small">단가 없음</span>' : r.v ? '0원' : '-'}</td>
@@ -1768,6 +1853,7 @@ function renderAll() {
   renderLegend();
   renderCalendar();
   renderTable();
+  renderRestockBox();
   renderCalc();
 }
 
@@ -2484,14 +2570,17 @@ async function loadApproved() {
 }
 
 async function loadData(isRefresh) {
-  const [latestF, historyF, active, appr, uo, fineText] = await Promise.all([
+  const [latestF, historyF, active, appr, uo, fineText, namesText] = await Promise.all([
     fetchRepoFile('data/latest.json'),
     fetchRepoFile('data/history.json'),
     loadActiveProducts(),
     loadApproved(),
     loadUnitOverride(),
     fetchRepoFile('data/history_fine.json').then((f) => f.text).catch(() => ''),
+    fetchRepoFile('data/option_names.json').then((f) => f.text).catch(() => ''),
   ]);
+  try { optNames = namesText ? JSON.parse(namesText) || {} : {}; } catch (e) { optNames = {}; }
+  restockCache = null;
   unitOverride = uo;
   if (!saving) approved = appr;
   const latest = JSON.parse(latestF.text);
