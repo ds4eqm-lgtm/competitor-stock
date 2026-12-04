@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         스마트스토어 판매량 추적기
 // @namespace    competitor-stock-tracker
-// @version      5.8
+// @version      5.9
 // @description  상품페이지가 스스로 불러오는 옵션별 재고 데이터를 읽어서 옵션 단위로 판매추정을 깃허브에 자동 기록
 // @match        https://smartstore.naver.com/*/products/*
 // @match        https://brand.naver.com/*/products/*
@@ -702,7 +702,7 @@
       },
       `판매량 업데이트 ${label} ${stamp.slice(0, 10)}`
     );
-    // 옵션명 변경 기록 data/option_names.json { 옵션키: [[시각, 옵션명], ...] } + 도든이면 휴대폰 알림
+    // 옵션명 변경 기록 data/option_names.json { 옵션키: [[시각, 옵션명], ...] } (대시보드 품절·재입고 표시용, 알림은 안 보냄)
     if (nameChanges.length) {
       try {
         await updateJsonFile('data/option_names.json', (names) => {
@@ -716,15 +716,6 @@
           return names;
         }, `옵션명 변경 ${label} ${stamp.slice(0, 10)}`);
       } catch (e) { console.log('[판매량추적] 옵션명 변경 기록 실패', e); }
-      const dodeun = nameChanges.filter((c) => c.store === '도든');
-      if (dodeun.length) {
-        const hasDate = (t) => /\d{1,2}\s*[\/.월]\s*\d{1,2}\s*일?[^\d]{0,8}?(순차|발송|출고|입고|배송)/.test(t || '');
-        const lines = dodeun.map((c) => {
-          const tag = hasDate(c.to) && !hasDate(c.from) ? '[품절·재입고 예고]' : !hasDate(c.to) && hasDate(c.from) ? '[재입고 날짜 빠짐]' : hasDate(c.to) ? '[재입고 날짜 바뀜]' : '[옵션명 변경]';
-          return `${tag} ${c.from} → ${c.to} (지금 재고 ${c.stock}개)`;
-        });
-        await notifyPhone('도든 옵션명 변경', `${stamp.slice(5, 16).replace('T', ' ')}\n${lines.join('\n')}`);
-      }
     }
     // 지운 기록 중 바뀐 것만 월별 보관 파일에 (실패해도 판매량 업로드에는 영향 없음)
     if (Object.keys(pruned).length) {
