@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         스마트스토어 판매량 추적기
 // @namespace    competitor-stock-tracker
-// @version      6.0
+// @version      6.1
 // @description  상품페이지가 스스로 불러오는 옵션별 재고 데이터를 읽어서 옵션 단위로 판매추정을 깃허브에 자동 기록
 // @match        https://smartstore.naver.com/*/products/*
 // @match        https://brand.naver.com/*/products/*
@@ -805,9 +805,13 @@
   // 이번 시간 조회 결과 정리 알림 (Ver6.0)
   // 1) 탭이 열렸는데 결과가 없는 상품이 3개 이상  2) 결과 상품 수가 평소(지난 하루 최대)보다 10% 넘게 적음  3) 결과 0개
   // 이 중 하나라도 걸리면 휴대폰 알림. 이유는 상품마다 남긴 실패 기록(fail_상품번호)으로 정리
-  async function reportRun(startAt, okIds, uploadErr) {
+  // Ver6.1: 어느 브라우저에서 도는지 (크롬이 막히면 auto_run.ps1 이 엣지·웨일로 빠진 상품을 다시 조회)
+  const BROWSER = /Whale\//.test(navigator.userAgent) ? 'whale' : /Edg\//.test(navigator.userAgent) ? 'edge' : 'chrome';
+  const BROWSER_KO = { chrome: '크롬', edge: '엣지', whale: '웨일' }[BROWSER];
+  async function reportRun(startAt, okIds, uploadErr, opt) {
+    opt = opt || {};
     const now = Date.now();
-    const from = startAt - 50 * 60000;
+    const from = startAt - (opt.fill ? 20 : 50) * 60000;
     const ok = new Set(okIds || []);
     const opened = [];
     const fails = {};
@@ -822,44 +826,55 @@
     let runs = [];
     try { runs = (GM_getValue('run_counts', []) || []).filter((x) => now - x.t < 86400000); } catch (e) { /* 무시 */ }
     const best = runs.reduce((m, x) => Math.max(m, x.n), 0);
-    try { runs.push({ t: now, n: ok.size }); GM_setValue('run_counts', runs.slice(-40)); } catch (e) { /* 무시 */ }
+    if (!opt.fill) { try { runs.push({ t: now, n: ok.size }); GM_setValue('run_counts', runs.slice(-40)); } catch (e) { /* 무시 */ } }
     const d = new Date(now);
     const hm = `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
     const lines = [];
     if (uploadErr) lines.push(`깃허브 업로드 실패: ${uploadErr} (결과는 보관했다가 다음 조회 때 다시 올려요)`);
-    const low = best && ok.size < best * 0.9;
-    if (missing.length >= 3 || low || !ok.size) {
-      lines.push(`성공 ${ok.size}개${best ? ` (평소 ${best}개)` : ''}, 탭 열림 ${opened.length}개, 못 받음 ${missing.length}개`);
-      const cnt = {};
-      missing.forEach((no) => { const r = fails[no] ? fails[no].r : '이유 기록 없음 (탭이 멈췄거나 아직 안 닫힘)'; cnt[r] = (cnt[r] || 0) + 1; });
+    const low = !opt.fill && best && ok.size < best * 0.9;
+    const cnt = {};
+    missing.forEach((no) => { const r = fails[no] ? fails[no].r : '이유 기록 없음 (탭이 멈췄거나 아직 안 닫힘)'; cnt[r] = (cnt[r] || 0) + 1; });
+    if (opt.fill) {
+      // 백업 브라우저로 빠진 상품만 다시 조회한 결과는 항상 알림
+      lines.push(`${BROWSER_KO}로 빠진 상품 ${opened.length}개 다시 조회 → 성공 ${ok.size}개, 실패 ${missing.length}개`);
+      Object.entries(cnt).sort((x, y) => y[1] - x[1]).forEach(([r, n]) => lines.push(`· ${r} ${n}개`));
+    } else if (missing.length >= 3 || low || !ok.size) {
+      lines.push(`${BROWSER_KO} 성공 ${ok.size}개${best ? ` (평소 ${best}개)` : ''}, 탭 열림 ${opened.length}개, 못 받음 ${missing.length}개`);
       Object.entries(cnt).sort((x, y) => y[1] - x[1]).forEach(([r, n]) => lines.push(`· ${r} ${n}개`));
       if (!opened.length) lines.push('· 상품 탭이 하나도 안 열렸어요 (작업 스케줄러, 크롬, 탬퍼몽키 확인)');
       else if (low && missing.length < best - ok.size) lines.push(`· 탭이 안 열린 상품도 있어요 (${best - ok.size - missing.length}개 정도, 크롬이 느려졌거나 멈춤)`);
       missing.slice(0, 4).forEach((no) => { if (fails[no]) lines.push(`  ${fails[no].url.replace(/^https:\/\//, '')}`); });
+      if (opt.run) lines.push('빠진 상품은 엣지·웨일이 설정돼 있으면 곧 다시 조회하고 결과를 따로 알려줘요');
     }
-    try { GM_setValue('last_report', { t: now, ok: ok.size, opened: opened.length, missing: missing.length, best, lines }); } catch (e) { /* 무시 */ }
+    try { GM_setValue('last_report', { t: now, ok: ok.size, opened: opened.length, missing: missing.length, best, lines, reasons: cnt }); } catch (e) { /* 무시 */ }
     if (!lines.length) return;
-    const title = uploadErr ? '네이버 조회 업로드 실패' : !ok.size ? '네이버 조회 결과 0개' : '네이버 조회 일부 실패';
+    const title = opt.fill ? `네이버 백업 조회 (${BROWSER_KO})` : uploadErr ? '네이버 조회 업로드 실패' : !ok.size ? '네이버 조회 결과 0개' : '네이버 조회 일부 실패';
     let sent = false;
     for (let i = 0; i < 3 && !sent; i++) { sent = await notifyPhone(title, `${hm} 정리\n${lines.join('\n')}`); if (!sent) await sleep(5000); }
     try { GM_setValue('last_report_sent', sent); } catch (e) { /* 무시 */ }
   }
   // 수집 PC 상태를 깃허브에 남김 (data/collector.json) → 다른 PC나 Claude가 원격으로 판·실패 이유 확인
+  // Ver6.1: 브라우저별로 따로 남기고, 이번에 받은 상품번호(okIds)도 남김 → auto_run.ps1 이 빠진 상품을 계산
   async function saveCollectorStatus(extra) {
     try {
       const r = GM_getValue('last_report', null) || {};
-      await updateJsonFile('data/collector.json', () => Object.assign({
-        version: GM_info && GM_info.script ? GM_info.script.version : '',
-        at: new Date().toISOString(),
-        ok: r.ok, opened: r.opened, missing: r.missing, best: r.best, lines: r.lines || [],
-        alertSent: GM_getValue('last_report_sent', null),
-        ssBlockUntil: GM_getValue('ss_block_until', 0) || 0,
-        loginBlockUntil: GM_getValue('login_block_until', 0) || 0,
-      }, extra || {}), '수집 PC 상태');
+      await updateJsonFile('data/collector.json', (all) => {
+        all = all && typeof all === 'object' && !all.version ? all : {};
+        all[BROWSER] = Object.assign({
+          version: GM_info && GM_info.script ? GM_info.script.version : '',
+          at: new Date().toISOString(),
+          ok: r.ok, opened: r.opened, missing: r.missing, best: r.best, lines: r.lines || [], reasons: r.reasons || {},
+          alertSent: GM_getValue('last_report_sent', null),
+          ssBlockUntil: GM_getValue('ss_block_until', 0) || 0,
+          loginBlockUntil: GM_getValue('login_block_until', 0) || 0,
+        }, extra || {});
+        return all;
+      }, `수집 PC 상태 (${BROWSER_KO})`);
     } catch (e) { console.log('[판매량추적] 상태 기록 실패', e); }
   }
 
-  async function flushPending() {
+  async function flushPending(fopt) {
+    fopt = fopt || {};
     const flushStart = Date.now();
     const box = document.createElement('div');
     box.style.cssText = 'position:fixed;top:12px;right:12px;z-index:99999;background:#111;color:#fff;padding:12px 16px;border-radius:8px;font:14px sans-serif;';
@@ -895,10 +910,10 @@
     const okIds = [...new Set(entries.filter((en) => en && en.nowKey && toDateKey(en.nowKey) > flushStart - 70 * 60000).map((en) => String(en.productNo)))];
     if (!entries.length) {
       say('올릴 결과 없음');
-      await reportRun(flushStart, [], '');
-      await saveCollectorStatus({ upload: 'none' });
+      await reportRun(flushStart, [], '', fopt);
+      await saveCollectorStatus({ upload: 'none', run: fopt.run || '', fill: !!fopt.fill, okIds: [] });
     } else {
-      await reportRun(flushStart, okIds, ''); // 실패한 상품 알림은 업로드 전에 바로
+      await reportRun(flushStart, okIds, '', fopt); // 실패한 상품 알림은 업로드 전에 바로
       say(`${entries.length}개 상품을 깃허브에 올리는 중...`);
       let ok = false, lastErr = '';
       for (let attempt = 1; attempt <= 3 && !ok; attempt++) {
@@ -912,7 +927,7 @@
         }
       }
       if (!ok) await notifyPhone('네이버 조회 업로드 실패', `깃허브에 못 올렸어요: ${lastErr}\n결과는 보관했다가 다음 조회 때 다시 올려요.`);
-      await saveCollectorStatus({ upload: ok ? 'ok' : 'fail: ' + lastErr });
+      await saveCollectorStatus({ upload: ok ? 'ok' : 'fail: ' + lastErr, run: fopt.run || '', fill: !!fopt.fill, okIds: ok ? okIds : [] });
       if (ok) {
         keys.forEach((k) => GM_deleteValue(k));
         say(`${entries.length}개 상품 업로드 완료`);
@@ -986,8 +1001,10 @@
     const send = () => window.postMessage({ from: 'cs-tracker', type: 'ntfyTopic', topic: NTFY_TOPIC }, '*');
     setTimeout(send, 1500); setTimeout(send, 5000);
   }
-  if (isDashboard && window.location.hash === '#flush') {
-    flushPending();
+  // #flush, #flush:run=번호, #flush:run=번호:fill (fill = 백업 브라우저로 빠진 상품만 다시 조회한 것)
+  const flushHash = window.location.hash.match(/^#flush(?::run=(\d+))?(:fill)?$/);
+  if (isDashboard && flushHash) {
+    flushPending({ run: flushHash[1] || '', fill: !!flushHash[2] });
     return;
   }
   if (isDashboard && window.location.hash === '#flushfine') {
@@ -995,6 +1012,20 @@
     return;
   }
 
+  // Ver6.1: 이 브라우저(크롬·엣지·웨일)에 추적기가 준비됐다고 깃허브에 한 번 남김 → auto_run.ps1 이 백업 브라우저로 씀
+  if (isDashboard && GITHUB_TOKEN && !/^#flush/.test(window.location.hash)) {
+    let reg = '';
+    try { reg = GM_getValue('registered_v', ''); } catch (e) { /* 무시 */ }
+    if (reg !== '6.1') {
+      setTimeout(() => {
+        updateJsonFile('data/collector.json', (all) => {
+          all = all && typeof all === 'object' && !all.version ? all : {};
+          all[BROWSER] = Object.assign(all[BROWSER] || {}, { registered: new Date().toISOString(), version: GM_info && GM_info.script ? GM_info.script.version : '' });
+          return all;
+        }, `수집 브라우저 등록 (${BROWSER_KO})`).then(() => { try { GM_setValue('registered_v', '6.1'); } catch (e) { /* 무시 */ } }).catch(() => {});
+      }, 3000);
+    }
+  }
   if (isDashboard) {
     const reply = (msg) => window.postMessage(Object.assign({ from: 'cs-tracker' }, msg), '*');
     window.addEventListener('message', async (ev) => {
@@ -1006,7 +1037,7 @@
         let skip = {};
         try { skip = GM_getValue('login_skip', {}) || {}; } catch (e) { /* 무시 */ }
         const skipList = Object.values(skip).filter((x) => x && x.until > Date.now());
-        reply({ type: 'pong', token: GITHUB_TOKEN, loginBlockAt: lb, loginBlockUntil: lu, loginSkip: skipList, trackerVersion: '6.0' });
+        reply({ type: 'pong', token: GITHUB_TOKEN, loginBlockAt: lb, loginBlockUntil: lu, loginSkip: skipList, trackerVersion: '6.1' });
         return;
       }
       if (m.type === 'diag') {
@@ -1018,7 +1049,7 @@
           if (k.startsWith('fail_') || k.startsWith('ffail_')) { const x = GM_getValue(k); if (x && now - x.t < 3 * 3600000) fails.push(Object.assign({ no: k }, x)); }
           if (k.startsWith('open_')) { const t = GM_getValue(k, 0); if (now - t < 3 * 3600000) opens.push(t); }
         });
-        reply({ type: 'diagResult', v: '6.0', lastReport: GM_getValue('last_report', null), lastReportSent: GM_getValue('last_report_sent', null), ssBlockUntil: GM_getValue('ss_block_until', 0), loginBlockUntil: GM_getValue('login_block_until', 0), alertAt: { down: GM_getValue('alert_at_down', 0), captcha: GM_getValue('alert_at_captcha', 0) }, pending: pendingKeys().length, runCounts: GM_getValue('run_counts', []), fails, opensCount: opens.length, oldFailLog: (GM_getValue('fail_log', []) || []).filter((x) => now - x.t < 6 * 3600000) });
+        reply({ type: 'diagResult', v: '6.1', lastReport: GM_getValue('last_report', null), lastReportSent: GM_getValue('last_report_sent', null), ssBlockUntil: GM_getValue('ss_block_until', 0), loginBlockUntil: GM_getValue('login_block_until', 0), alertAt: { down: GM_getValue('alert_at_down', 0), captcha: GM_getValue('alert_at_captcha', 0) }, pending: pendingKeys().length, runCounts: GM_getValue('run_counts', []), fails, opensCount: opens.length, oldFailLog: (GM_getValue('fail_log', []) || []).filter((x) => now - x.t < 6 * 3600000) });
         return;
       }
       if (m.type === 'testNotify') {
