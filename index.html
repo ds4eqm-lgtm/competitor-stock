@@ -527,6 +527,21 @@ function fillSay(t, pct) {
   const bar = document.getElementById('fillBar');
   if (bar && pct != null) bar.style.width = Math.max(0, Math.min(100, pct)) + '%';
 }
+// 이 PC 탬퍼몽키 추적기가 옛날 판이면 빨간 줄로 알림 (자동 업데이트가 꺼져 있으면 새 기능·실패 알림이 안 들어감)
+const TRACKER_URL = 'https://raw.githubusercontent.com/ds4eqm-lgtm/competitor-stock/main/backup/tampermonkey_tracker.user.js';
+async function showTrackerUpdate(m) {
+  if (document.getElementById('trkUpd')) return;
+  let latestV = 0;
+  try { const t = await (await fetch(TRACKER_URL + '?t=' + Date.now(), { cache: 'no-store' })).text(); latestV = parseFloat((t.match(/@version\s+(\S+)/) || [])[1] || '0'); } catch (e) { return; }
+  const v = parseFloat(m.trackerVersion || '0');
+  if (!latestV || v >= latestV) return;
+  const el = document.createElement('div');
+  el.id = 'trkUpd';
+  el.style.cssText = 'padding:10px 16px;font-size:14px;background:#b91c1c;color:#fff;line-height:1.6';
+  el.innerHTML = `<b>이 PC 탬퍼몽키 판매량 추적기가 옛날 판이에요 (지금 ${v ? 'Ver' + v : 'Ver5.4 이하'}, 최신 Ver${latestV})</b> · 자동 업데이트가 안 되고 있어서 조회 실패 알림 같은 새 기능이 안 돌아요.
+    <a href="${TRACKER_URL}" target="_blank" rel="noopener" style="color:#fff;font-weight:800;margin-left:6px">여기 눌러서 최신판 설치</a> (열리는 탬퍼몽키 화면에서 '업데이트' 또는 '재설치' 누르기)`;
+  document.body.insertBefore(el, document.body.firstChild);
+}
 function showFillBar(m) {
   if (document.getElementById('fillBox')) return;
   const v = parseFloat(m.trackerVersion || '0');
@@ -664,6 +679,7 @@ window.addEventListener('message', (ev) => {
   const m = ev.data;
   if (!m || m.from !== 'cs-tracker') return;
   if (m.type === 'pong') { showLoginBlock(m); showLoginSkip(m.loginSkip || []); showTokenSetup(m); showFillBar(m); }
+  if (m.type === 'pong') showTrackerUpdate(m);
   if (m.type === 'secretsSaved') {
     if (m.ok) { setTimeout(() => location.reload(), 300); }
     else alert('저장하지 못했어요. 연결 코드를 다시 붙여넣어 주세요.');

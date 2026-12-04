@@ -844,6 +844,20 @@
     for (let i = 0; i < 3 && !sent; i++) { sent = await notifyPhone(title, `${hm} 정리\n${lines.join('\n')}`); if (!sent) await sleep(5000); }
     try { GM_setValue('last_report_sent', sent); } catch (e) { /* 무시 */ }
   }
+  // 수집 PC 상태를 깃허브에 남김 (data/collector.json) → 다른 PC나 Claude가 원격으로 판·실패 이유 확인
+  async function saveCollectorStatus(extra) {
+    try {
+      const r = GM_getValue('last_report', null) || {};
+      await updateJsonFile('data/collector.json', () => Object.assign({
+        version: GM_info && GM_info.script ? GM_info.script.version : '',
+        at: new Date().toISOString(),
+        ok: r.ok, opened: r.opened, missing: r.missing, best: r.best, lines: r.lines || [],
+        alertSent: GM_getValue('last_report_sent', null),
+        ssBlockUntil: GM_getValue('ss_block_until', 0) || 0,
+        loginBlockUntil: GM_getValue('login_block_until', 0) || 0,
+      }, extra || {}), '수집 PC 상태');
+    } catch (e) { console.log('[판매량추적] 상태 기록 실패', e); }
+  }
 
   async function flushPending() {
     const flushStart = Date.now();
@@ -882,6 +896,7 @@
     if (!entries.length) {
       say('올릴 결과 없음');
       await reportRun(flushStart, [], '');
+      await saveCollectorStatus({ upload: 'none' });
     } else {
       await reportRun(flushStart, okIds, ''); // 실패한 상품 알림은 업로드 전에 바로
       say(`${entries.length}개 상품을 깃허브에 올리는 중...`);
@@ -897,6 +912,7 @@
         }
       }
       if (!ok) await notifyPhone('네이버 조회 업로드 실패', `깃허브에 못 올렸어요: ${lastErr}\n결과는 보관했다가 다음 조회 때 다시 올려요.`);
+      await saveCollectorStatus({ upload: ok ? 'ok' : 'fail: ' + lastErr });
       if (ok) {
         keys.forEach((k) => GM_deleteValue(k));
         say(`${entries.length}개 상품 업로드 완료`);
