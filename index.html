@@ -694,7 +694,15 @@ window.addEventListener('message', (ev) => {
     else alert('저장하지 못했어요. 연결 코드를 다시 붙여넣어 주세요.');
   }
   if (m.type === 'loginBlockCleared') showLoginBlock({});
-  if (m.type === 'notifyResult') alert(m.ok ? '휴대폰으로 테스트 알림을 보냈어요. ntfy 앱에 왔는지 확인해 주세요.' : (m.hasTopic ? '알림 보내기 실패. 인터넷 연결이나 알림 주소 이름을 확인해 주세요.' : '탬퍼몽키 스크립트에 알림 주소 이름(NTFY_TOPIC)이 비어 있어요.'));
+  if (m.type === 'notifyResult') {
+    if (m.ok) alert('휴대폰으로 테스트 알림을 보냈어요. ntfy 앱에 왔는지 확인해 주세요.');
+    else if (m.hasTopic) alert('알림 보내기 실패. 인터넷 연결이나 알림 주소 이름을 확인해 주세요.');
+    else {
+      // 이 브라우저 추적기에 알림 이름이 없음 → 여기서 바로 넣기 (저장하면 새로고침됨, 그다음 알림 테스트 다시)
+      const topic = (prompt('이 브라우저 추적기에 휴대폰 알림 이름이 비어 있어요.\nntfy 앱에서 구독한 알림 이름을 넣고 확인을 눌러 주세요.\n(새로고침되면 휴대폰 알림 테스트를 한 번 더 눌러 확인)') || '').trim();
+      if (topic) sendToTracker({ type: 'setSecrets', topic });
+    }
+  }
   if (m.type === 'pong' && !bridgeOk) {
     bridgeOk = true;
     // 관리용 컴퓨터는 탬퍼몽키의 토큰으로 읽기도 해서 항상 최신 데이터를 봄 (메모리에만 두고 저장 안 함)
