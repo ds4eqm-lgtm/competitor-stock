@@ -6,6 +6,8 @@
 # (open the dashboard once in that browser and paste the connection code -> it registers itself)
 # A browser that lost 30% or more is moved to the back of the line for 2 hours
 # Logs: auto_run_log.txt in this folder
+# Test: auto_run.ps1 -Test edge   -> opens only 3 products in that browser as a backup run and checks the result
+param([string]$Test = '')
 $ErrorActionPreference = 'Continue'
 Set-Location -LiteralPath $PSScriptRoot
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
@@ -96,6 +98,15 @@ Log ('start. browsers: ' + (($order | ForEach-Object { $_.key }) -join ' > ') + 
 $runId = [string][int64](([datetime]::UtcNow - [datetime]'1970-01-01').TotalSeconds)
 $todo = $products
 $first = $true
+if ($Test) {
+  $tb = $all | Where-Object { $_.key -eq $Test } | Select-Object -First 1
+  if (-not $tb -or -not $tb.exe) { Log ('TEST: browser not found: ' + $Test); exit }
+  if (-not ($col -and $col.($Test))) { Log ('TEST: tracker not registered in ' + $Test + ' yet (open the dashboard there and save the connection code)') }
+  $order = @($tb)
+  $todo = @($products | Select-Object -First 3)
+  $first = $false
+  Log ('TEST: ' + $Test + ' backup run with 3 products')
+}
 foreach ($b in $order) {
   if ($todo.Count -lt 1) { break }
   $need = $todo.Count * $TabGap + 30 + 300
@@ -126,7 +137,7 @@ foreach ($b in $order) {
   } else {
     Log ($b.key + ': no result from upload page (tracker 6.1 not installed, or browser stuck)')
   }
-  if ($first -and $before -gt 0 -and ($todo.Count / $before) -ge 0.3) {
+  if (-not $Test -and $first -and $before -gt 0 -and ($todo.Count / $before) -ge 0.3) {
     Save-Block $b.key ((Get-Date).AddHours($BlockHours))
     Log ($b.key + ': lost 30% or more, moved to the back for ' + $BlockHours + ' hours')
   }
