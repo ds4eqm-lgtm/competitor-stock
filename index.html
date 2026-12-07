@@ -530,11 +530,20 @@ function fillSay(t, pct) {
 // 이 PC 탬퍼몽키 추적기가 옛날 판이면 빨간 줄로 알림 (자동 업데이트가 꺼져 있으면 새 기능·실패 알림이 안 들어감)
 const TRACKER_URL = 'https://raw.githubusercontent.com/ds4eqm-lgtm/competitor-stock/main/backup/tampermonkey_tracker.user.js';
 async function showTrackerUpdate(m) {
-  if (document.getElementById('trkUpd')) return;
+  // 추적기는 대시보드가 열리자마자 버전 없는 pong 을 한 번 먼저 보냄 → 그건 버전 판단에 쓰지 않음
+  // ping 에 대한 답(token 칸이 있는 pong)만 보고 판단
+  if (!('token' in m) && !m.trackerVersion) return;
+  if (showTrackerUpdate.busy) return;
+  showTrackerUpdate.busy = true;
+  try { await checkTrackerVersion(m); } finally { showTrackerUpdate.busy = false; }
+}
+async function checkTrackerVersion(m) {
   let latestV = 0, latestS = '';
   try { const t = await (await fetch(TRACKER_URL + '?t=' + Date.now(), { cache: 'no-store' })).text(); latestS = (t.match(/@version\s+(\S+)/) || [])[1] || ''; latestV = parseFloat(latestS || '0'); } catch (e) { return; }
   const v = parseFloat(m.trackerVersion || '0');
-  if (!latestV || v >= latestV) return;
+  const old = document.getElementById('trkUpd');
+  if (!latestV || v >= latestV) { if (old) old.remove(); return; }
+  if (old) return;
   const el = document.createElement('div');
   el.id = 'trkUpd';
   el.style.cssText = 'padding:10px 16px;font-size:14px;background:#b91c1c;color:#fff;line-height:1.6';

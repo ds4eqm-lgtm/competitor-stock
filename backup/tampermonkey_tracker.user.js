@@ -1126,7 +1126,7 @@
         }
       }
     });
-    reply({ type: 'pong' });
+    reply({ type: 'pong', token: GITHUB_TOKEN, trackerVersion: '6.1' });
     return;
   }
 
