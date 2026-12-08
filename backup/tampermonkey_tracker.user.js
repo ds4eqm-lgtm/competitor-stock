@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         스마트스토어 판매량 추적기
 // @namespace    competitor-stock-tracker
-// @version      6.1
+// @version      6.2
 // @description  상품페이지가 스스로 불러오는 옵션별 재고 데이터를 읽어서 옵션 단위로 판매추정을 깃허브에 자동 기록
 // @match        https://smartstore.naver.com/*/products/*
 // @match        https://brand.naver.com/*/products/*
@@ -376,7 +376,8 @@
   // 상품별 환산값 { 상품번호: 몇 개가 1박스(또는 1m)인지 } 대시보드가 넘겨준 값을 저장해 두고 씀
   let unitMap = {};
   try { unitMap = GM_getValue('unitMap', {}) || {}; } catch (e) { /* 무시 */ }
-  const unitDivOf = (key) => Number(unitMap[String(key).split('_')[1]]) || 1;
+  // 옵션만 따로 정한 단위(옵션키)가 있으면 그걸 먼저, 없으면 링크(상품번호) 단위
+  const unitDivOf = (key) => Number(unitMap[key]) || Number(unitMap[String(key).split('_')[1]]) || 1;
   const isBig = (key, n, lim) => n / unitDivOf(key) >= lim;
 
   // 전체 기록에서 수동변경 의심 감소를 찾음
@@ -1038,7 +1039,7 @@
         let skip = {};
         try { skip = GM_getValue('login_skip', {}) || {}; } catch (e) { /* 무시 */ }
         const skipList = Object.values(skip).filter((x) => x && x.until > Date.now());
-        reply({ type: 'pong', token: GITHUB_TOKEN, loginBlockAt: lb, loginBlockUntil: lu, loginSkip: skipList, trackerVersion: '6.1' });
+        reply({ type: 'pong', token: GITHUB_TOKEN, loginBlockAt: lb, loginBlockUntil: lu, loginSkip: skipList, trackerVersion: '6.2' });
         return;
       }
       if (m.type === 'diag') {
@@ -1050,7 +1051,7 @@
           if (k.startsWith('fail_') || k.startsWith('ffail_')) { const x = GM_getValue(k); if (x && now - x.t < 3 * 3600000) fails.push(Object.assign({ no: k }, x)); }
           if (k.startsWith('open_')) { const t = GM_getValue(k, 0); if (now - t < 3 * 3600000) opens.push(t); }
         });
-        reply({ type: 'diagResult', v: '6.1', lastReport: GM_getValue('last_report', null), lastReportSent: GM_getValue('last_report_sent', null), ssBlockUntil: GM_getValue('ss_block_until', 0), loginBlockUntil: GM_getValue('login_block_until', 0), alertAt: { down: GM_getValue('alert_at_down', 0), captcha: GM_getValue('alert_at_captcha', 0) }, pending: pendingKeys().length, runCounts: GM_getValue('run_counts', []), fails, opensCount: opens.length, oldFailLog: (GM_getValue('fail_log', []) || []).filter((x) => now - x.t < 6 * 3600000) });
+        reply({ type: 'diagResult', v: '6.2', lastReport: GM_getValue('last_report', null), lastReportSent: GM_getValue('last_report_sent', null), ssBlockUntil: GM_getValue('ss_block_until', 0), loginBlockUntil: GM_getValue('login_block_until', 0), alertAt: { down: GM_getValue('alert_at_down', 0), captcha: GM_getValue('alert_at_captcha', 0) }, pending: pendingKeys().length, runCounts: GM_getValue('run_counts', []), fails, opensCount: opens.length, oldFailLog: (GM_getValue('fail_log', []) || []).filter((x) => now - x.t < 6 * 3600000) });
         return;
       }
       if (m.type === 'testNotify') {
@@ -1127,7 +1128,7 @@
         }
       }
     });
-    reply({ type: 'pong', token: GITHUB_TOKEN, trackerVersion: '6.1' });
+    reply({ type: 'pong', token: GITHUB_TOKEN, trackerVersion: '6.2' });
     return;
   }
 
