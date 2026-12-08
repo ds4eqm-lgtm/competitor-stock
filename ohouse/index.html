@@ -886,6 +886,63 @@ function stockAtOrBefore(rec, dt) {
 
 // 날짜별 조각(08~16시 조회, 17시~다음날 07시 조회)을 계산한 다음 근무일 단위로 합침
 let esCache = {}; // { 옵션키: 시간순으로 정리한 기록 } 시간대 표에서도 다시 씀
+// ---------------- 보관된 일별 값 다시 확인 ----------------
+// 15일 지난 날은 탬퍼몽키가 그때 계산해 둔 일별 값(latest.json daily)을 씀.
+// 그 값은 그때 규칙과 그때 단위로 계산돼서, 지금 규칙(한 번에 500개 이상 또는 200박스·200m 이상 줄면 이상재고)과 지금 단위로 다시 확인함.
+//  1. 그때 이상재고였는데 지금 기준으로 아니면 판매로 되돌림 (보관 기록 없이도 됨)
+//  2. 그때 판매로 셌는데 지금 기준으로 이상재고면 판매에서 빼서 이상재고로 옮김 (보관 기록 data/archive 를 불러온 뒤에 반영)
+// 옵션의 보관 기록에서 지금 기준으로 이상재고인 감소를 날짜·타임별로 모음 { 날짜: [{ t, d, slot, from, to }] }
+function archivedBigDrops(key) {
+  const rec = fullRec(key);
+  const ts = Object.keys(rec).sort();
+  const out = {};
+  for (let i = 1; i < ts.length; i++) {
+    const d = rec[ts[i - 1]] - rec[ts[i]];
+    if (!(d > 0) || !(d >= DROP_RAW || isBig(key, d, DETECT.BIG_DROP))) continue;
+    // 보관 기록은 바뀐 시각만 남아서 직전 기록이 며칠 전일 수 있음 → 줄어든 조회 한 시간 전부터로 봄 (그때 일별 값도 그렇게 셌음)
+    const b = toDate(ts[i]);
+    const st = new Date(Math.max(toDate(ts[i - 1]).getTime(), b.getTime() - 3600000));
+    const day = bizDayOf(st);
+    (out[day] = out[day] || []).push({ t: ts[i], d, slot: st < dayWindow(day).split ? 't2' : 't1', from: rec[ts[i - 1]], to: rec[ts[i]] });
+  }
+  return out;
+}
+function recheckArchived(key, day, stored, bigDrops) {
+  const a = JSON.parse(JSON.stringify(stored)); // 원본(latest.json)은 그대로 두고 복사본만 고침
+  ['t1', 't2'].forEach((slot) => {
+    const p = a[slot] = a[slot] || {};
+    p.s = p.s || 0; p.x = p.x || 0; p.ev = p.ev || [];
+    p.ev = p.ev.filter(([, d]) => {
+      if (d >= DROP_RAW || isBig(key, d, DETECT.BIG_DROP)) return true;
+      p.x -= d; p.s += d; // 지금 기준으로는 이상재고가 아님 → 판매로
+      return false;
+    });
+    (bigDrops[day] || []).forEach((b) => {
+      if (b.slot !== slot || p.ev.some((e) => e[0] === b.t)) return;
+      // 그때 판매로 센 양이 이 감소보다 적으면 그때 이미 다른 시각으로 걸렀거나 기간불명으로 뺀 것 → 건드리지 않음
+      if (p.s < b.d * 0.9) return;
+      const mv = Math.min(b.d, p.s);
+      if (!(mv > 0)) return;
+      p.s -= mv; p.x += mv;
+      p.ev.push([b.t, mv, `${b.from.toLocaleString()}개에서 ${b.to.toLocaleString()}개로 한 번에 ${fmtQty(key, b.d)} 줄어듦 (${b.d >= DROP_RAW ? `한 번 조회에 ${DROP_RAW}개 이상` : detectNote(key, DETECT.BIG_DROP)}, 지난 기록 다시 확인)`]);
+    });
+  });
+  a.s = a.t1.s + a.t2.s; a.x = a.t1.x + a.t2.x; a.ev = a.t1.ev.concat(a.t2.ev);
+  return a;
+}
+// 15일 지난 달 보관 기록을 처음 열 때 미리 불러옴 (다 불러오면 일별 값을 다시 확인해서 다시 그림)
+function preloadArchives() {
+  let first = '';
+  items.forEach((it) => Object.keys(it.daily || {}).forEach((d) => { if (!first || d < first) first = d; }));
+  const cut = keepCutoff();
+  if (first && first < cut) ensureArchive(monthsBetween(first.slice(0, 7), cut.slice(0, 7)));
+}
+let archiveRebuildTimer = null;
+function rebuildAfterArchive() {
+  clearTimeout(archiveRebuildTimer);
+  archiveRebuildTimer = setTimeout(() => { buildDayData(new Date()); renderAll(); }, 50);
+}
+
 function buildDayData(now) {
   dayData = {};
   esCache = {};
@@ -908,11 +965,15 @@ function buildDayData(now) {
     // 시간별 기록(history.json)이 하루를 다 덮는 날만 새로 계산, 그 전 날은 보관된 일별 값 사용
     // (10분 조회 기록은 15일보다 길게 남아 있어서 그것만으로 계산하면 정각 조회가 빠져 판매량이 적게 나옴)
     const hf = histFirst[it.key];
+    let bigDrops = null;
     days.forEach((day) => {
       const r = computeDay(rec, day, flagsAll[it.key], now, it.key, es);
       const covered = hf && dayWindow(day).start >= toDate(hf);
       if (r && ((r.base && covered) || !archive[day] || !archive[day].t1)) seg[day] = r;
-      else if (archive[day] && archive[day].t1) seg[day] = Object.assign({ archived: true }, archive[day]);
+      else if (archive[day] && archive[day].t1) {
+        if (!bigDrops) bigDrops = archivedBigDrops(it.key);
+        seg[day] = Object.assign({ archived: true }, recheckArchived(it.key, day, archive[day], bigDrops));
+      }
     });
     const segDays = Object.keys(seg).sort();
     if (!segDays.length) return;
@@ -1289,7 +1350,7 @@ function ensureArchive(months) {
     archiveState[m] = 'loading';
     fetchRepoFile(`data/archive/${m}.json`).then((f) => { try { archiveData[m] = JSON.parse(f.text || '{}'); } catch (e) { archiveData[m] = {}; } })
       .catch(() => { archiveData[m] = {}; })
-      .then(() => { archiveState[m] = 'done'; Object.keys(fullRecCache).forEach((k) => delete fullRecCache[k]); Object.keys(incCache).forEach((k) => delete incCache[k]); Object.keys(incBigCache).forEach((k) => delete incBigCache[k]); Object.keys(fullSortedCache).forEach((k) => delete fullSortedCache[k]); renderAll(); });
+      .then(() => { archiveState[m] = 'done'; Object.keys(fullRecCache).forEach((k) => delete fullRecCache[k]); Object.keys(incCache).forEach((k) => delete incCache[k]); Object.keys(incBigCache).forEach((k) => delete incBigCache[k]); Object.keys(fullSortedCache).forEach((k) => delete fullSortedCache[k]); rebuildAfterArchive(); });
   });
   return false;
 }
@@ -3081,6 +3142,7 @@ async function loadData(isRefresh) {
   document.getElementById('sheetBtn').disabled = false;
   renderSheetPanel();
   renderAll();
+  preloadArchives();
 }
 
 document.getElementById('search').addEventListener('input', renderAll);
