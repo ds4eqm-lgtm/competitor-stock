@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         스마트스토어 판매량 추적기
 // @namespace    competitor-stock-tracker
-// @version      6.1
+// @version      6.2
 // @description  상품페이지가 스스로 불러오는 옵션별 재고 데이터를 읽어서 옵션 단위로 판매추정을 깃허브에 자동 기록
 // @match        https://smartstore.naver.com/*/products/*
 // @match        https://brand.naver.com/*/products/*
@@ -131,7 +131,8 @@
   }
 
   // 대시보드 페이지에서는 '판매로 인정' 저장만 대신 해줌 (이 스크립트가 깔린 컴퓨터만 인정 가능)
-  const isDashboard = window.location.hostname === `${GITHUB_OWNER}.github.io`;
+  // Ver6.2: 2번 프로그램(competitor-stock-2) 대시보드에서는 동작 안 함
+  const isDashboard = window.location.hostname === `${GITHUB_OWNER}.github.io` && window.location.pathname.startsWith(`/${GITHUB_REPO}/`);
   const urlMatch = window.location.pathname.match(/^\/([^/]+)\/products\/(\d+)/);
   if (!urlMatch && !isDashboard) return;
   const storeSlug = urlMatch ? urlMatch[1] : '';
