@@ -688,7 +688,7 @@ function setModeLabel() {
 window.addEventListener('message', (ev) => {
   const m = ev.data;
   if (!m || m.from !== 'cs-tracker') return;
-  if (m.type === 'pong') { showLoginBlock(m); showLoginSkip(m.loginSkip || []); showTokenSetup(m); showFillBar(m); }
+  if (m.type === 'pong') { showLoginBlock(m); showLoginSkip(m.loginSkip || []); showTokenSetup(m); /* 빠진 상품 채우기 초록 줄은 2026-12-08 숨김 (엣지 백업 조회가 대신함) */ }
   if (m.type === 'pong') showTrackerUpdate(m);
   if (m.type === 'secretsSaved') {
     if (m.ok) { setTimeout(() => location.reload(), 300); }
