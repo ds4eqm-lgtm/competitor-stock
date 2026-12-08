@@ -13,7 +13,8 @@ Set-Location -LiteralPath $PSScriptRoot
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 
 $Dash = 'https://ds4eqm-lgtm.github.io/competitor-stock/'
-$StateFile = Join-Path $PSScriptRoot 'browser_state.json'
+# (2026-12-08: new file name so an old wrong block is dropped)
+$StateFile = Join-Path $PSScriptRoot 'browser_state2.json'
 $LogFile = Join-Path $PSScriptRoot 'auto_run_log.txt'
 $TabGap = 6          # seconds between product tabs
 $BlockHours = 2      # how long a badly failing browser goes to the back of the line
@@ -112,6 +113,7 @@ foreach ($b in $order) {
   $need = $todo.Count * $TabGap + 30 + 300
   if ((Get-Date).AddSeconds($need) -gt $Deadline) { Log ("no time left for " + $b.key + " (" + $todo.Count + " products)"); break }
   Log ($b.key + ': opening ' + $todo.Count + ' products' + $(if ($first) { '' } else { ' (backup run)' }))
+  $bStart = (Get-Date).AddMinutes(-1)
   foreach ($p in $todo) {
     Start-Process -FilePath $b.exe -ArgumentList ($p.url + '#autotrack')
     Start-Sleep -Seconds $TabGap
@@ -122,22 +124,40 @@ foreach ($b in $order) {
 
   # wait for this browser's result in data/collector.json (upload page waits up to about 5 minutes itself)
   $got = $null
-  $waitEnd = (Get-Date).AddMinutes(9)
+  $waitEnd = (Get-Date).AddMinutes(12)
   while ((Get-Date) -lt $waitEnd) {
     Start-Sleep -Seconds 20
     $c = Get-Collector
     if ($c -and $c.($b.key) -and ([string]$c.($b.key).run) -eq $runId) { $got = $c.($b.key); break }
   }
   $before = $todo.Count
+  $stuck = $false
   if ($got) {
     $ok = @{}
     foreach ($n in @($got.okIds)) { $ok[[string]$n] = $true }
     $todo = @($todo | Where-Object { -not $ok.ContainsKey($_.no) })
     Log ($b.key + ': got ' + ($before - $todo.Count) + ', missing ' + $todo.Count)
   } else {
-    Log ($b.key + ': no result from upload page (tracker 6.1 not installed, or browser stuck)')
+    # No status file. That alone does not mean Naver blocked this browser:
+    # the upload page may have been closed, refreshed or slow. Look at the Naver upload commits instead
+    # (subject like "... 179<unit> ... 2026-12-08T11:00", only commits that changed the Naver data/history.json)
+    $up = 0
+    try {
+      git fetch -q origin main 2>$null | Out-Null
+      $since = $bStart.ToString('yyyy-MM-dd HH:mm:ss')
+      foreach ($line in @(git log origin/main --since="$since" --format=%s -- data/history.json 2>$null)) {
+        if ($line -match '\s(\d+)\S*\s\S+\s\d{4}-\d\d-\d\dT\d\d:00\s*$') { $n = [int]$Matches[1]; if ($n -gt $up) { $up = $n } }
+      }
+    } catch {}
+    if ($up -ge [math]::Floor($before * 0.9)) {
+      Log ($b.key + ': no status file, but ' + $up + ' products were uploaded. No backup run')
+      $todo = @()
+    } else {
+      $stuck = $true
+      Log ($b.key + ': no result and no upload (' + $up + ' uploaded). Browser looks stuck')
+    }
   }
-  if (-not $Test -and $first -and $before -gt 0 -and ($todo.Count / $before) -ge 0.3) {
+  if (-not $Test -and $first -and $before -gt 0 -and ($stuck -or ($got -and ($todo.Count / $before) -ge 0.3))) {
     Save-Block $b.key ((Get-Date).AddHours($BlockHours))
     Log ($b.key + ': lost 30% or more, moved to the back for ' + $BlockHours + ' hours')
   }
