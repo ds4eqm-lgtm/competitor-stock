@@ -348,6 +348,7 @@ let items = [];        // 추적중인 옵션 목록
 let itemByKey = {};    // { 옵션키: latest.json 항목 }
 let allItems = [];     // latest.json 전체 (추적 끝난 상품 포함)
 let historyData = {};  // 시간별 재고 기록
+let histFirst = {};    // 옵션마다 history.json(정각 조회) 첫 기록 시각 (10분 조회 기록을 합치기 전)
 let dayData = {};      // { 'YYYY-MM-DD': { key: {s,u,k,from,to} } }
 let currentDay = '';   // 지금 진행중인 영업일
 let selectedDay = '';
@@ -1054,9 +1055,13 @@ function buildDayData(now) {
       let d = addDays(bizDayOf(toDate(keys[0])), -1);
       for (let g = 0; g < 400 && d <= today; g++) { days.add(d); d = addDays(d, 1); }
     }
+    // 시간별 기록(history.json)이 하루를 다 덮는 날만 새로 계산, 그 전 날은 보관된 일별 값 사용
+    // (10분 조회 기록은 15일보다 길게 남아 있어서 그것만으로 계산하면 정각 조회가 빠져 판매량이 적게 나옴)
+    const hf = histFirst[it.key];
     days.forEach((day) => {
       const r = computeDay(rec, day, flagsAll[it.key], now, it.key, es);
-      if (r && (r.base || !archive[day] || !archive[day].t1)) seg[day] = r;
+      const covered = hf && dayWindow(day).start >= toDate(hf);
+      if (r && ((r.base && covered) || !archive[day] || !archive[day].t1)) seg[day] = r;
       else if (archive[day] && archive[day].t1) seg[day] = Object.assign({ archived: true }, archive[day]);
     });
     const segDays = Object.keys(seg).sort();
@@ -2194,6 +2199,9 @@ function calcSetRange(q) {
 // 재고가 줄어든 구간의 시작 시각으로 시간대를 정함 (13:00→14:00 사이 감소 = 13시대)
 // 기간은 매출 계산기와 똑같이 근무일 기준 (첫 근무일의 직전 근무일 16시 ~ 마지막 근무일 16시, 진행중이면 지금까지)
 // 기록 사이가 90분 넘게 비었으면 언제 팔렸는지 몰라서 '시간 모름'으로 따로 셈 (합계에는 포함). 수동변경 의심은 판매로 인정한 것만 넣음
+// 15일 지난 기간은 보관 기록(재고가 바뀐 시각만 남김)까지 합쳐서 계산.
+//   매출 계산기와 똑같이 정각 전체 조회 시각의 재고만 비교 (10분 조회 기록 사이의 오르내림은 안 셈)
+//   정각 조회 시각 = 아무 상품이라도 그 시각 기록이 있는 시각. 그 시각 재고 = 그 시각까지의 마지막 기록
 function renderHeatmap(days, fn, storeWon) {
   storeWon = storeWon || {};
   const out = document.getElementById('hmOut');
@@ -2203,28 +2211,45 @@ function renderHeatmap(days, fn, storeWon) {
   const start = workPeriod(days[0]).start;
   const lastEnd = workPeriod(days[days.length - 1]).end;
   const end = lastEnd > new Date() ? new Date() : lastEnd;
+  const startStr = ymd(start);
+  if (startStr < keepCutoff() && !ensureArchive(monthsBetween(startStr.slice(0, 7), ymd(end).slice(0, 7)))) {
+    out.innerHTML = '<div class="small">15일 지난 시간별 기록을 불러오는 중이에요…</div>';
+    return;
+  }
+  const lo = ymd(new Date(start.getTime() - 86400000));
+  const hi = ymd(new Date(end.getTime() + 86400000)) + 'T99';
+  const runSet = new Set();
+  items.forEach((it) => { Object.keys(fullRec(it.key)).forEach((t) => { if (t >= lo && t <= hi && t.endsWith(':00')) runSet.add(t); }); });
+  const runs = [...runSet].sort();
   const rows = {}; // label -> { h: [24], unit, total, unk }
   let skipped = 0;
   items.forEach((it) => {
     if (!fn(it)) return;
-    const rec = historyData[it.key];
-    if (!rec) return;
-    const fl = flagsAll[it.key] || {};
-    const es = esCache[it.key] || sortedRecs(rec);
+    const rec = fullRec(it.key);
+    const ts = Object.keys(rec).sort();
+    if (ts.length < 2) return;
+    // 정각 조회 시각마다 재고 = 그 시각까지의 마지막 기록
+    const vs = [];
+    let p = 0, cur = null;
+    runs.forEach((t) => { while (p < ts.length && ts[p] <= t) { cur = rec[ts[p]]; p++; } vs.push(cur); });
     // 같은 스토어라도 분류(데코타일, 장판)가 다르면 단위가 달라서 따로 셈. 이름은 위 스토어별 표와 같은 형식
     const label = `${it.store} (${catOf(it)})`;
     const row = rows[label] = rows[label] || { h: new Array(24).fill(0), unit: unitLabel(it.key), total: 0, unk: 0, store: it.store, cat: catOf(it) };
-    for (let i = firstAtOrAfter(es, start); i + 1 < es.length; i++) {
-      const a = es[i].dt;
-      if (a >= end) break;
+    for (let j = 1; j < runs.length; j++) {
+      if (vs[j - 1] == null || vs[j] == null) continue;
+      const t = runs[j];
+      const d = vs[j - 1] - vs[j];
+      if (d <= 0) continue;
+      // 판매가 생긴 구간 = 직전 정각 조회 ~ 이 조회. 시간대는 구간 시작 시각으로 정함
+      const a = toDate(runs[j - 1]);
+      if (a < start || a >= end) continue;
       const wd = a.getDay();
       if (dow === 'wd' && (wd === 0 || wd === 6)) continue;
       if (dow === 'we' && wd !== 0 && wd !== 6) continue;
-      const d = es[i].v - es[i + 1].v;
-      if (d <= 0) continue;
-      if (fl[es[i + 1].t] && !approved.has(evId(it.key, es[i + 1].t))) continue;
+      // 한 번에 500개 이상 또는 200박스(200m) 이상 줄면 재고를 고친 것으로 봄 (판매로 인정한 것만 넣음)
+      if ((d >= DROP_RAW || isBig(it.key, d, DETECT.BIG_DROP)) && !approved.has(evId(it.key, t))) continue;
       const q = toBox(it.key, d);
-      if ((es[i + 1].dt - a) / 60000 > 90) { skipped++; row.unk += q; continue; }
+      if ((toDate(t) - a) / 60000 > 90) { skipped++; row.unk += q; continue; }
       row.h[a.getHours()] += q;
       row.total += q;
     }
@@ -2269,7 +2294,7 @@ function renderHeatmap(days, fn, storeWon) {
     html += `<tr><td class="hr-n" title="기간 판매 ${fmtNum(r.total + r.unk)}${r.unit} = 시간 확인 ${fmtNum(r.total)}${r.unit} + 시간 모름 ${fmtNum(r.unk)}${r.unit}">${idx + 1}. ${esc(nameOf(k))}<div class="hr-s">매출 ${fmtWonShort((storeWon[k] && storeWon[k].won) || 0)} · 합계 ${fmtNum(r.total + r.unk)}${r.unit}</div>${r.unk ? `<div class="hr-s">시간 모름 ${fmtNum(r.unk)}${r.unit}</div>` : ''}</td>${topCell(top[0], r, true)}${topCell(top[1], r)}${topCell(top[2], r)}<td class="hr-c hr-w"><div class="hr-h">${best}~${(best + 3) % 24}시</div><div class="hr-bar"><span style="width:${wPct}%"></span></div><div class="hr-s">${wPct}%</div></td></tr>`;
   });
   html += '</table>';
-  html += `<div class="small" style="margin-top:4px">기간은 위 매출 계산기와 같은 근무일 기준이라 합계가 같아요 (${fmtDT(start)} ~ ${fmtDT(end)}). 퍼센트는 시간을 아는 판매 중 비중이에요.${skipped ? ` 기록이 90분 넘게 비어 언제 팔렸는지 모르는 판매는 시간 모름으로 따로 적었어요 (컴퓨터 꺼짐 등).` : ''} 시간별 기록은 최근 15일치로 계산해요.</div>`;
+  html += `<div class="small" style="margin-top:4px">기간은 위 매출 계산기와 같은 근무일 기준이에요 (${fmtDT(start)} ~ ${fmtDT(end)}). 퍼센트는 시간을 아는 판매 중 비중이에요.${skipped ? ` 기록이 90분 넘게 비어 언제 팔렸는지 모르는 판매는 시간 모름으로 따로 적었어요 (컴퓨터 꺼짐 등).` : ''} 15일 지난 날은 재고가 바뀐 시각만 남긴 보관 기록으로 계산해서 위 계산기 합계와 조금 다를 수 있어요.</div>`;
   out.innerHTML = html;
 }
 
@@ -2760,6 +2785,8 @@ async function loadData(isRefresh) {
   if (!saving) approved = appr;
   const latest = JSON.parse(latestF.text);
   historyData = JSON.parse(historyF.text);
+  histFirst = {};
+  Object.keys(historyData).forEach((key) => { const ks = Object.keys(historyData[key] || {}); if (ks.length) histFirst[key] = ks.reduce((m, t) => (t < m ? t : m)); });
   // 전체(정시) 조회 최근 시각은 10분 조회를 합치기 전에 history.json 기준으로 구함
   let hourTs = '';
   Object.values(historyData).forEach((rec) => { Object.keys(rec || {}).forEach((t) => { if (t > hourTs) hourTs = t; }); });
