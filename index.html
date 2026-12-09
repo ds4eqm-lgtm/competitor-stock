@@ -378,6 +378,14 @@ try { ghToken = localStorage.getItem('ghToken') || ''; } catch (e) { /* 무시 *
 const editMode = () => (bridgeOk ? 'bridge' : ghToken ? 'token' : null);
 function refreshCanEdit() { canEdit = !!editMode(); setModeLabel(); }
 
+// 알림 이름을 ntfy 가 받는 모양으로 정리 (https://ntfy.sh/이름, ntfy.sh/이름, 따옴표, 띄어쓰기 → 이름만)
+function cleanTopic(raw) {
+  let t = String(raw || '').trim().replace(/^["']+|["']+$/g, '').trim();
+  if (t.includes('/')) { const parts = t.split('/').filter((x) => x.trim()); t = parts.length ? parts[parts.length - 1] : ''; }
+  t = t.split('?')[0].split('#')[0];
+  return t.replace(/[^-_A-Za-z0-9]/g, '');
+}
+
 function sendToTracker(msg) {
   window.postMessage(Object.assign({ from: 'cs-dashboard' }, msg), '*');
 }
@@ -639,7 +647,7 @@ function showTokenSetup(m) {
   document.body.insertBefore(el, document.body.firstChild);
   document.getElementById('tsSave').onclick = async () => {
     const token = document.getElementById('tsTok').value.trim().replace(/^["']|["']$/g, '');
-    const topic = document.getElementById('tsTopic').value.trim();
+    const topic = cleanTopic(document.getElementById('tsTopic').value);
     if (!token) { alert('연결 코드를 붙여넣어 주세요.'); return; }
     // 저장 전에 이 저장소에 쓸 수 있는 토큰인지 바로 확인
     const btn = document.getElementById('tsSave');
@@ -713,10 +721,15 @@ window.addEventListener('message', (ev) => {
   if (m.type === 'loginBlockCleared') showLoginBlock({});
   if (m.type === 'notifyResult') {
     if (m.ok) alert('휴대폰으로 테스트 알림을 보냈어요. ntfy 앱에 왔는지 확인해 주세요.');
-    else if (m.hasTopic) alert('알림 보내기 실패. 인터넷 연결이나 알림 주소 이름을 확인해 주세요.');
+    else if (m.hasTopic) {
+      // 알림 이름은 있는데 ntfy 가 거절함 → 대부분 주소째 넣었거나 띄어쓰기가 섞인 경우라 이름만 다시 받아서 정리해 저장
+      const why = m.err ? `\n(이유: ${m.err})` : '\n(이유는 추적기 Ver6.3부터 보여요. 위쪽 빨간 줄로 추적기를 먼저 업데이트해 주세요)';
+      const topic = cleanTopic(prompt(`알림 보내기 실패${why}\n\n저장된 알림 이름이 ntfy 가 받는 모양이 아닐 수 있어요.\nntfy 앱에서 구독한 알림 이름을 다시 넣고 확인을 눌러 주세요. (https://ntfy.sh/ 까지 같이 붙여넣어도 이름만 저장돼요)\n새로고침되면 휴대폰 알림 테스트를 한 번 더 눌러 확인해 주세요.\n이름이 맞는데도 또 실패하면 이 컴퓨터 인터넷이나 보안 프로그램이 ntfy.sh 를 막는 경우예요.`) || '');
+      if (topic) sendToTracker({ type: 'setSecrets', topic });
+    }
     else {
       // 이 브라우저 추적기에 알림 이름이 없음 → 여기서 바로 넣기 (저장하면 새로고침됨, 그다음 알림 테스트 다시)
-      const topic = (prompt('이 브라우저 추적기에 휴대폰 알림 이름이 비어 있어요.\nntfy 앱에서 구독한 알림 이름을 넣고 확인을 눌러 주세요.\n(새로고침되면 휴대폰 알림 테스트를 한 번 더 눌러 확인)') || '').trim();
+      const topic = cleanTopic(prompt('이 브라우저 추적기에 휴대폰 알림 이름이 비어 있어요.\nntfy 앱에서 구독한 알림 이름을 넣고 확인을 눌러 주세요.\n(새로고침되면 휴대폰 알림 테스트를 한 번 더 눌러 확인)') || '');
       if (topic) sendToTracker({ type: 'setSecrets', topic });
     }
   }

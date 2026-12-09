@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         스마트스토어 판매량 추적기
 // @namespace    competitor-stock-tracker
-// @version      6.2
+// @version      6.3
 // @description  상품페이지가 스스로 불러오는 옵션별 재고 데이터를 읽어서 옵션 단위로 판매추정을 깃허브에 자동 기록
 // @match        https://smartstore.naver.com/*/products/*
 // @match        https://brand.naver.com/*/products/*
@@ -35,7 +35,21 @@
     } catch (e) { return typed || ''; }
   }
   const GITHUB_TOKEN = keepSecret('saved_github_token', GITHUB_TOKEN_INPUT);
-  const NTFY_TOPIC = keepSecret('saved_ntfy_topic', NTFY_TOPIC_INPUT);
+  // Ver6.3: 알림 이름을 ntfy 가 받는 모양으로 정리. https://ntfy.sh/이름, ntfy.sh/이름 처럼 주소째 넣었거나
+  // 따옴표, 띄어쓰기, 줄바꿈이 섞이면 ntfy 가 400 으로 거절해서 알림이 하나도 안 감 → 이름만 남김
+  function cleanTopic(raw) {
+    let t = String(raw || '').trim().replace(/^["']+|["']+$/g, '').trim();
+    if (t.includes('/')) { const parts = t.split('/').filter((x) => x.trim()); t = parts.length ? parts[parts.length - 1] : ''; }
+    t = t.split('?')[0].split('#')[0];
+    return t.replace(/[^-_A-Za-z0-9]/g, '');
+  }
+  const NTFY_TOPIC = cleanTopic(keepSecret('saved_ntfy_topic', NTFY_TOPIC_INPUT));
+  // 알림이 안 갔을 때 이유 (대시보드 휴대폰 알림 테스트, 상태 점검에 보여줌)
+  let lastNotifyErr = '';
+  function noteNotifyErr(e) {
+    lastNotifyErr = e;
+    try { GM_setValue('last_notify_err', { t: Date.now(), e }); } catch (x) { /* 무시 */ }
+  }
 
   const DAY_START_HOUR = 7;  // 하루 시작 (07:00 ~ 다음날 07:00)
   const SPLIT_HOUR = 16;     // 감소가 시작된 기록이 07~15시면 2타임(오후물량, 08~16시 조회), 16시~다음날 06시면 1타임(아침물량, 17~07시 조회)
@@ -57,9 +71,13 @@
           headers: { 'Content-Type': 'application/json' },
           data: JSON.stringify({ topic: NTFY_TOPIC, title, message, priority: 5, tags: ['warning'] }),
           timeout: 8000,
-          onload: (r) => resolve(r.status >= 200 && r.status < 300),
-          onerror: () => resolve(false),
-          ontimeout: () => resolve(false),
+          onload: (r) => {
+            const ok = r.status >= 200 && r.status < 300;
+            if (!ok) noteNotifyErr(`상태 ${r.status} ${String(r.responseText || '').slice(0, 120)}`.trim());
+            resolve(ok);
+          },
+          onerror: () => { noteNotifyErr('ntfy.sh 연결 실패 (이 컴퓨터 인터넷이나 보안 프로그램이 막는지 확인)'); resolve(false); },
+          ontimeout: () => { noteNotifyErr('ntfy.sh 응답 없음 (8초)'); resolve(false); },
         });
       } catch (e) { resolve(false); }
     });
@@ -1039,7 +1057,7 @@
         let skip = {};
         try { skip = GM_getValue('login_skip', {}) || {}; } catch (e) { /* 무시 */ }
         const skipList = Object.values(skip).filter((x) => x && x.until > Date.now());
-        reply({ type: 'pong', token: GITHUB_TOKEN, loginBlockAt: lb, loginBlockUntil: lu, loginSkip: skipList, trackerVersion: '6.2' });
+        reply({ type: 'pong', token: GITHUB_TOKEN, loginBlockAt: lb, loginBlockUntil: lu, loginSkip: skipList, trackerVersion: '6.3' });
         return;
       }
       if (m.type === 'diag') {
@@ -1051,12 +1069,12 @@
           if (k.startsWith('fail_') || k.startsWith('ffail_')) { const x = GM_getValue(k); if (x && now - x.t < 3 * 3600000) fails.push(Object.assign({ no: k }, x)); }
           if (k.startsWith('open_')) { const t = GM_getValue(k, 0); if (now - t < 3 * 3600000) opens.push(t); }
         });
-        reply({ type: 'diagResult', v: '6.2', lastReport: GM_getValue('last_report', null), lastReportSent: GM_getValue('last_report_sent', null), ssBlockUntil: GM_getValue('ss_block_until', 0), loginBlockUntil: GM_getValue('login_block_until', 0), alertAt: { down: GM_getValue('alert_at_down', 0), captcha: GM_getValue('alert_at_captcha', 0) }, pending: pendingKeys().length, runCounts: GM_getValue('run_counts', []), fails, opensCount: opens.length, oldFailLog: (GM_getValue('fail_log', []) || []).filter((x) => now - x.t < 6 * 3600000) });
+        reply({ type: 'diagResult', v: '6.3', lastReport: GM_getValue('last_report', null), lastReportSent: GM_getValue('last_report_sent', null), notifyErr: GM_getValue('last_notify_err', null), ssBlockUntil: GM_getValue('ss_block_until', 0), loginBlockUntil: GM_getValue('login_block_until', 0), alertAt: { down: GM_getValue('alert_at_down', 0), captcha: GM_getValue('alert_at_captcha', 0) }, pending: pendingKeys().length, runCounts: GM_getValue('run_counts', []), fails, opensCount: opens.length, oldFailLog: (GM_getValue('fail_log', []) || []).filter((x) => now - x.t < 6 * 3600000) });
         return;
       }
       if (m.type === 'testNotify') {
         const ok = await notifyPhone('알림 테스트', '판매량 추적 수집 PC에서 보낸 테스트 알림이에요. 이게 보이면 로그인 풀림 알림도 이렇게 와요.');
-        reply({ type: 'notifyResult', ok, hasTopic: !!NTFY_TOPIC });
+        reply({ type: 'notifyResult', ok, hasTopic: !!NTFY_TOPIC, err: ok ? '' : (lastNotifyErr || (NTFY_TOPIC ? '' : '알림 이름 없음')) });
         return;
       }
       if (m.type === 'flushNow') {
@@ -1078,7 +1096,7 @@
         // Ver5.4: 탬퍼몽키 편집 화면을 열지 않고 대시보드에서 연결 코드(토큰)·알림 이름을 넣음
         try {
           const t = String(m.token || '').trim();
-          const n = String(m.topic || '').trim();
+          const n = cleanTopic(m.topic);
           if (t) GM_setValue('saved_github_token', t);
           if (n) GM_setValue('saved_ntfy_topic', n);
           reply({ type: 'secretsSaved', ok: !!t || !!n });
@@ -1128,7 +1146,7 @@
         }
       }
     });
-    reply({ type: 'pong', token: GITHUB_TOKEN, trackerVersion: '6.2' });
+    reply({ type: 'pong', token: GITHUB_TOKEN, trackerVersion: '6.3' });
     return;
   }
 
