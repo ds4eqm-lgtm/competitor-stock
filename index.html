@@ -97,6 +97,48 @@
   .hm-legend span.sw { vertical-align:middle; margin:0 1px; }
   .hm-legend span.sw { display:inline-block; width:16px; height:10px; border-radius:2px; }
   .calc-warn { font-size:12px; color:#b45309; margin-top:6px; }
+  .tr-wrap { max-width:calc(100vw - 64px); }
+  .tr-chart { position:relative; margin-top:4px; }
+  .tr-svg { display:block; width:100%; height:auto; overflow:visible; touch-action:pan-y; }
+  .tr-svg:focus { outline:2px solid #93c5fd; outline-offset:2px; border-radius:4px; }
+  .tr-grid { stroke:#e7e7e7; stroke-width:1; shape-rendering:crispEdges; }
+  .tr-base { stroke:#c2c2c2; }
+  .tr-yt, .tr-xt { font-size:10px; fill:#666; font-variant-numeric:tabular-nums; }
+  .tr-yt { text-anchor:end; }
+  .tr-xt { text-anchor:middle; }
+  .tr-cross { stroke:#9ca3af; stroke-width:1; shape-rendering:crispEdges; }
+  .tr-unit { font-size:12px; font-weight:700; color:#555; margin-top:8px; }
+  .tr-tip { position:absolute; top:4px; z-index:5; pointer-events:none; background:#fff; border:1px solid rgba(11,11,11,.12); border-radius:6px; box-shadow:0 4px 14px rgba(0,0,0,.12); padding:6px 8px; font-size:12px; max-width:270px; }
+  .tr-th { font-weight:700; color:#191919; margin-bottom:3px; white-space:nowrap; }
+  .tr-tr { display:flex; align-items:center; gap:6px; white-space:nowrap; line-height:1.6; }
+  .tr-tr b { color:#191919; font-variant-numeric:tabular-nums; }
+  .tr-tn { color:#666; overflow:hidden; text-overflow:ellipsis; }
+  .tr-key { display:inline-block; width:12px; height:2px; border-radius:1px; flex:none; vertical-align:middle; }
+  .tr-legend { display:flex; flex-direction:column; gap:2px; margin-top:6px; font-size:12px; }
+  .tr-lg { display:flex; align-items:center; gap:6px; min-width:0; }
+  .tr-lg .tr-key { width:14px; height:3px; }
+  .tr-nm { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:#333; }
+  .tr-st { color:#888; margin-right:4px; }
+  .tr-lg b { font-variant-numeric:tabular-nums; color:#191919; white-space:nowrap; }
+  .tr-lg button { border:0; background:none; color:#999; cursor:pointer; font-size:15px; padding:0 4px; line-height:1; }
+  .tr-lg button:hover { color:#333; }
+  .small.tr-note { white-space:normal; margin-top:4px; }
+  .tr-tools { display:flex; flex-wrap:wrap; gap:6px; align-items:center; margin:10px 0 4px; font-size:12px; color:#666; }
+  .tr-tools button { padding:3px 9px; border:1px solid #ccc; border-radius:6px; background:#fff; font-size:12px; cursor:pointer; }
+  .tr-tools button.on { background:#eff6ff; border-color:#93c5fd; }
+  .tr-list { border:1px solid #eee; border-radius:6px; max-height:330px; overflow-y:auto; }
+  .tr-row { display:flex; align-items:center; gap:6px; padding:4px 6px; border-bottom:1px solid #f3f4f6; font-size:12px; cursor:pointer; }
+  .tr-row:hover { background:#f9fafb; }
+  .tr-row.on { background:#f8fafc; }
+  .tr-row input { margin:0; flex:none; }
+  .tr-spark { flex:none; width:64px; height:18px; }
+  .tr-tot { flex:none; min-width:58px; text-align:right; font-variant-numeric:tabular-nums; color:#191919; }
+  .tr-more { display:block; width:100%; border:0; background:#fafafa; padding:6px; font-size:12px; cursor:pointer; color:#555; }
+  .tr-tblwrap { overflow-x:auto; margin-top:6px; }
+  .tr-tblwrap .calc-tbl { width:auto; min-width:100%; }
+  .tr-tblwrap .calc-tbl td, .tr-tblwrap .calc-tbl th { white-space:nowrap; }
+  .tr-tblwrap .calc-tbl th { max-width:110px; overflow:hidden; text-overflow:ellipsis; }
+  #trQ { width:140px; }
   .cal-day .v { display:block; margin-top:2px; font-weight:700; font-size:13px; text-align:right; }
   .cal-day .live { display:block; font-size:10px; color:#e0442f; font-weight:700; line-height:1.2; }
   .cal-day.empty { cursor:default; background:#fafafa; color:#ccc; }
@@ -288,6 +330,15 @@
             <span class="small">위 계산기와 같은 스토어, 같은 기간 기준 · 매출 높은 순</span>
           </div>
           <div id="hmOut"></div>
+        </div>
+        <div class="tr-wrap">
+          <div class="calc-title" style="margin-top:18px">옵션별 판매량 추이</div>
+          <div class="calc-row">
+            <select id="trUnit" title="자동은 기간이 31일까지면 일별, 140일까지면 주별, 더 길면 월별"><option value="auto">자동</option><option value="d">일별</option><option value="w">주별</option><option value="m">월별</option></select>
+            <input type="search" id="trQ" placeholder="옵션 이름 찾기">
+            <span class="small">위 계산기와 같은 스토어, 같은 기간 기준</span>
+          </div>
+          <div id="trOut"></div>
         </div>
       </div>
     </div>
@@ -2757,6 +2808,277 @@ function renderHeatmap(days, fn, storeWon) {
   out.innerHTML = html;
 }
 
+// ---------------- 옵션별 판매량 추이 (꺾은선) ----------------
+// 매출 계산기와 같은 스토어, 같은 기간. 근무일별 판매량(판매 인정, 직접 제외 반영)을 일별, 주별(월요일 시작), 월별로 묶어서 그림
+// 위 그래프에는 고른 옵션만 겹쳐 그리고(한 번에 8개까지), 아래 목록에는 판매 있는 옵션마다 작은 추이선
+// 색은 색약도 구분되게 검증한 순서. 옵션을 고르는 동안 그 옵션 색은 안 바뀜 (다른 옵션을 빼도 그대로)
+const TR_COLORS = ['#257de0', '#f47230', '#00b894', '#f2a600', '#ee7fac', '#008a17', '#6a4ce2', '#ec4647'];
+const TR_MAX = 8;   // 그래프에 한 번에 넣는 옵션 수
+const TR_LIST = 20; // 목록에 처음 보이는 옵션 수
+let trSel = [];        // 고른 옵션 키
+let trSlot = {};       // { 옵션키: 색 번호 }
+let trAutoKey = '';    // 상위 3개를 자동으로 골라 준 범위 (스토어|기간)
+let trShowAll = false; // 목록 전부 보기
+let trTable = false;   // 표로 보기
+let trState = null;    // 마지막 계산 결과 { B: 묶음, rows: 옵션별 값, byKey }
+let trLastW = 0;
+function trPick(key) {
+  if (trSel.includes(key)) return true;
+  if (trSel.length >= TR_MAX) return false;
+  const used = new Set(trSel.map((k) => trSlot[k]));
+  let s = 0;
+  while (used.has(s)) s++;
+  trSlot[key] = s;
+  trSel.push(key);
+  return true;
+}
+function trUnpick(key) { trSel = trSel.filter((k) => k !== key); delete trSlot[key]; }
+// 근무일을 일별, 주별, 월별 묶음으로 [{ k, label, sub, days, part, live }]
+function trBuckets(days, unit) {
+  if (unit === 'auto') unit = days.length <= 31 ? 'd' : days.length <= 140 ? 'w' : 'm';
+  const from = days[0], to = days[days.length - 1];
+  const multiYear = from.slice(0, 4) !== to.slice(0, 4);
+  const md = (s) => `${Number(s.slice(5, 7))}/${Number(s.slice(8))}`;
+  const B = [], idx = {};
+  days.forEach((d) => {
+    let k, start, end;
+    if (unit === 'd') { k = d; start = d; end = d; }
+    else if (unit === 'w') { const dt = toDate(d); dt.setDate(dt.getDate() - ((dt.getDay() + 6) % 7)); k = ymd(dt); start = k; end = addDays(k, 6); }
+    else { k = d.slice(0, 7); start = k + '-01'; end = ymd(new Date(Number(k.slice(0, 4)), Number(k.slice(5, 7)), 0)); }
+    let b = idx[k];
+    if (!b) {
+      const label = unit === 'm' ? (multiYear ? `${k.slice(2, 4)}.${Number(k.slice(5, 7))}` : `${Number(k.slice(5, 7))}월`) : md(k);
+      b = idx[k] = { k, unit, label, days: [], start, end };
+      B.push(b);
+    }
+    b.days.push(d);
+  });
+  // 기간 밖 근무일이 낀 묶음 = 기간 일부
+  const cut = (s, e) => { for (let d = s; d <= e; d = addDays(d, 1)) if ((d < from || d > to) && isWorkday(d)) return true; return false; };
+  B.forEach((b) => {
+    b.live = b.days.includes(currentDay);
+    b.part = b.unit !== 'd' && cut(b.start, b.end);
+    if (b.unit === 'd') b.sub = `${b.label} (${'일월화수목금토'[toDate(b.k).getDay()]})`;
+    else if (b.unit === 'w') b.sub = `${b.label} 주 · 근무일 ${b.days.length}일${b.part ? ' (기간 일부)' : ''}`;
+    else b.sub = `${b.k.slice(0, 4)}년 ${Number(b.k.slice(5, 7))}월 · 근무일 ${b.days.length}일${b.part ? ' (기간 일부)' : ''}`;
+    if (b.live) b.sub += ' · 진행중';
+  });
+  return B;
+}
+function renderTrend(days, fn) {
+  const out = document.getElementById('trOut');
+  if (!out) return;
+  if (!days.length) { trState = null; out.innerHTML = '<div class="small">이 기간에는 판매 기록이 없어요.</div>'; return; }
+  const B = trBuckets(days, document.getElementById('trUnit').value);
+  const rows = [];
+  items.forEach((it) => {
+    if (!fn(it)) return;
+    const vals = new Array(B.length).fill(0);
+    let tot = 0;
+    B.forEach((b, bi) => b.days.forEach((d) => {
+      const v = dayData[d] && dayData[d][it.key];
+      if (!v) return;
+      const s = soldOf(it.key, v);
+      if (s > 0) { const x = toBox(it.key, s); vals[bi] += x; tot += x; }
+    }));
+    if (tot > 0) rows.push({ it, key: it.key, vals, tot, lb: unitLabel(it.key) });
+  });
+  rows.sort((a, b) => b.tot - a.tot || a.it.site - b.it.site);
+  const byKey = {};
+  rows.forEach((r) => { byKey[r.key] = r; });
+  trSel.slice().forEach((k) => { if (!byKey[k]) trUnpick(k); });
+  // 스토어나 기간을 바꿨는데 고른 게 없으면 많이 판 3개를 골라 줌 (직접 다 끈 건 그대로 둠)
+  const autoKey = `${calcScope}|${days[0]}|${days[days.length - 1]}`;
+  if (!trSel.length && trAutoKey !== autoKey) rows.slice(0, 3).forEach((r) => trPick(r.key));
+  trAutoKey = autoKey;
+  trState = { B, rows, byKey };
+  trDraw();
+}
+// 눈금 (0부터 깔끔한 간격)
+function trScale(max) {
+  if (!(max > 0)) max = 1;
+  const raw = max / 4;
+  const mag = Math.pow(10, Math.floor(Math.log10(raw)));
+  const nr = raw / mag;
+  const step = (nr <= 1 ? 1 : nr <= 2 ? 2 : nr <= 2.5 ? 2.5 : nr <= 5 ? 5 : 10) * mag;
+  return { step, top: Math.ceil(max / step - 1e-9) * step };
+}
+const trTick = (v) => (v >= 10000 ? `${fmtNum(v / 10000)}만` : fmtNum(v));
+function trGeom(group, B, W) {
+  const H = 210, padL = 40, padR = 22, padT = 10, padB = 24;
+  const pw = W - padL - padR, ph = H - padT - padB;
+  let max = 0;
+  group.forEach((r) => r.vals.forEach((v) => { if (v > max) max = v; }));
+  const { step, top } = trScale(max);
+  const xAt = (i) => padL + (B.length === 1 ? pw / 2 : (pw * i) / (B.length - 1));
+  const yAt = (v) => padT + ph - (ph * v) / top;
+  return { W, H, padL, padR, padT, padB, pw, ph, step, top, xAt, yAt };
+}
+function trSvg(group, B, g) {
+  const { W, H, padL, padT, ph, step, top, xAt, yAt } = g;
+  let s = `<svg class="tr-svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" tabindex="0" role="img" aria-label="옵션별 판매량 추이 그래프. 좌우 화살표로 날짜를 옮기면 값이 보여요">`;
+  for (let i = 0; i * step <= top + 1e-9; i++) {
+    const v = i * step, y = yAt(v).toFixed(1);
+    s += `<line x1="${padL}" x2="${W - g.padR}" y1="${y}" y2="${y}" class="tr-grid${i ? '' : ' tr-base'}"/><text x="${padL - 6}" y="${(Number(y) + 3.5).toFixed(1)}" class="tr-yt">${trTick(v)}</text>`;
+  }
+  // 날짜 글자가 겹치지 않게 건너뛰며 표시
+  const every = Math.max(1, Math.ceil(B.length / Math.max(2, Math.floor(g.pw / 42))));
+  const xs = [];
+  for (let i = 0; i < B.length; i += every) xs.push(i);
+  if (xs[xs.length - 1] !== B.length - 1 && B.length - 1 - xs[xs.length - 1] >= every * 0.6) xs.push(B.length - 1);
+  xs.forEach((i) => { s += `<text x="${xAt(i).toFixed(1)}" y="${H - 6}" class="tr-xt">${esc(B[i].label)}</text>`; });
+  group.forEach((r) => {
+    const c = TR_COLORS[trSlot[r.key]];
+    if (B.length > 1) s += `<polyline points="${r.vals.map((v, i) => `${xAt(i).toFixed(1)},${yAt(v).toFixed(1)}`).join(' ')}" fill="none" stroke="${c}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
+    const li = r.vals.length - 1;
+    s += `<circle cx="${xAt(li).toFixed(1)}" cy="${yAt(r.vals[li]).toFixed(1)}" r="4" fill="${c}" stroke="#fff" stroke-width="2"/>`;
+  });
+  s += `<line class="tr-cross" x1="0" x2="0" y1="${padT}" y2="${padT + ph}" visibility="hidden"/>`;
+  group.forEach((r) => { s += `<circle class="tr-hd" r="4" fill="${TR_COLORS[trSlot[r.key]]}" stroke="#fff" stroke-width="2" visibility="hidden"/>`; });
+  s += `<rect class="tr-hit" x="${padL - 8}" y="0" width="${g.pw + 16}" height="${padT + ph + 4}" fill="transparent"/>`;
+  return s + '</svg>';
+}
+// 마우스(또는 손가락, 좌우 화살표)로 날짜를 고르면 세로선과 그 날짜 값 전부
+function trBindHover(wrap, group, B, g) {
+  const svg = wrap.querySelector('svg');
+  const tip = wrap.querySelector('.tr-tip');
+  const cross = svg.querySelector('.tr-cross');
+  const hds = [...svg.querySelectorAll('.tr-hd')];
+  let cur = -1;
+  const show = (i) => {
+    cur = i;
+    const x = g.xAt(i);
+    cross.setAttribute('x1', x); cross.setAttribute('x2', x); cross.setAttribute('visibility', 'visible');
+    hds.forEach((c, j) => { c.setAttribute('cx', x); c.setAttribute('cy', g.yAt(group[j].vals[i])); c.setAttribute('visibility', 'visible'); });
+    tip.replaceChildren();
+    const h = document.createElement('div');
+    h.className = 'tr-th';
+    h.textContent = B[i].sub;
+    tip.appendChild(h);
+    group.slice().sort((a, b) => b.vals[i] - a.vals[i]).forEach((r) => {
+      const row = document.createElement('div');
+      row.className = 'tr-tr';
+      const k = document.createElement('span');
+      k.className = 'tr-key';
+      k.style.background = TR_COLORS[trSlot[r.key]];
+      const v = document.createElement('b');
+      v.textContent = `${fmtNum(r.vals[i])}${r.lb}`;
+      const n = document.createElement('span');
+      n.className = 'tr-tn';
+      n.textContent = `${r.it.store} · ${r.it.optionName || ''}`;
+      row.append(k, v, n);
+      tip.appendChild(row);
+    });
+    tip.hidden = false;
+    const scale = svg.getBoundingClientRect().width / g.W || 1;
+    const px = x * scale;
+    const ww = wrap.clientWidth, tw = tip.offsetWidth;
+    let left = px + 12;
+    if (left + tw > ww) left = px - 12 - tw;
+    tip.style.left = `${Math.max(0, left)}px`;
+  };
+  const hide = () => { cur = -1; cross.setAttribute('visibility', 'hidden'); hds.forEach((c) => c.setAttribute('visibility', 'hidden')); tip.hidden = true; };
+  const idxAt = (clientX) => {
+    const r = svg.getBoundingClientRect();
+    const x = ((clientX - r.left) * g.W) / (r.width || g.W);
+    let best = 0, bd = Infinity;
+    B.forEach((b, i) => { const d = Math.abs(g.xAt(i) - x); if (d < bd) { bd = d; best = i; } });
+    return best;
+  };
+  const hit = svg.querySelector('.tr-hit');
+  hit.addEventListener('pointermove', (e) => show(idxAt(e.clientX)));
+  hit.addEventListener('pointerdown', (e) => show(idxAt(e.clientX)));
+  hit.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') hide(); });
+  svg.addEventListener('keydown', (e) => {
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+    e.preventDefault();
+    show(Math.max(0, Math.min(B.length - 1, cur < 0 ? B.length - 1 : cur + (e.key === 'ArrowRight' ? 1 : -1))));
+  });
+  svg.addEventListener('focus', () => { if (cur < 0) show(B.length - 1); });
+  svg.addEventListener('blur', hide);
+}
+function trSpark(vals, color) {
+  const w = 64, h = 18, n = vals.length;
+  const max = Math.max(...vals) || 1;
+  const y = (v) => (h - 2 - (v / max) * (h - 4)).toFixed(1);
+  if (n === 1) return `<svg class="tr-spark" viewBox="0 0 ${w} ${h}" aria-hidden="true"><circle cx="${w / 2}" cy="${y(vals[0])}" r="2" fill="${color}"/></svg>`;
+  return `<svg class="tr-spark" viewBox="0 0 ${w} ${h}" aria-hidden="true"><polyline points="${vals.map((v, i) => `${((i * (w - 4)) / (n - 1) + 2).toFixed(1)},${y(v)}`).join(' ')}" fill="none" stroke="${color}" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/></svg>`;
+}
+const trName = (r) => `${r.it.store} · ${r.it.optionName || ''}`;
+function trTableHtml(groups, B) {
+  let html = '';
+  Object.keys(groups).forEach((lb) => {
+    const g = groups[lb];
+    html += `<div class="tr-tblwrap"><table class="calc-tbl"><tr><th>${B[0].unit === 'd' ? '날짜' : B[0].unit === 'w' ? '주' : '월'}</th>${g.map((r) => `<th title="${esc(trName(r))}"><span class="tr-key" style="background:${TR_COLORS[trSlot[r.key]]};margin-right:4px"></span>${esc((r.it.optionName || r.it.store).slice(0, 14))}</th>`).join('')}</tr>`;
+    B.forEach((b, i) => { html += `<tr><td>${esc(b.sub)}</td>${g.map((r) => `<td>${r.vals[i] ? `${fmtNum(r.vals[i])}${esc(lb)}` : '-'}</td>`).join('')}</tr>`; });
+    html += `<tr><th>합계</th>${g.map((r) => `<th>${fmtNum(r.tot)}${esc(lb)}</th>`).join('')}</tr></table></div>`;
+  });
+  return html;
+}
+function trDraw() {
+  const out = document.getElementById('trOut');
+  if (!out || !trState) return;
+  const { B, rows, byKey } = trState;
+  if (!rows.length) { out.innerHTML = '<div class="small">이 기간에 판매가 있는 옵션이 없어요.</div>'; return; }
+  const W = Math.max(260, Math.floor(out.clientWidth || 488));
+  trLastW = W;
+  const sel = trSel.map((k) => byKey[k]).filter(Boolean).sort((a, b) => trSlot[a.key] - trSlot[b.key]);
+  // 단위(박스, m)가 다르면 그래프를 따로 (한 그래프에 축은 하나)
+  const groups = {};
+  sel.forEach((r) => { (groups[r.lb] = groups[r.lb] || []).push(r); });
+  const geoms = {};
+  let html = sel.length ? '' : '<div class="small" style="margin:6px 0">아래 목록에서 옵션을 고르면 그래프가 나와요.</div>';
+  Object.keys(groups).forEach((lb, gi) => {
+    geoms[lb] = trGeom(groups[lb], B, W);
+    html += `<div class="tr-unit">판매량 (${esc(lb)})</div><div class="tr-chart" data-g="${gi}">${trSvg(groups[lb], B, geoms[lb])}<div class="tr-tip" hidden></div></div>`;
+  });
+  if (sel.length) {
+    html += '<div class="tr-legend">' + sel.map((r) => `<div class="tr-lg"><span class="tr-key" style="background:${TR_COLORS[trSlot[r.key]]}"></span><span class="tr-nm" title="${esc(trName(r))}"><span class="tr-st">${esc(r.it.store)}</span>${esc(r.it.optionName || '')}</span><b>${fmtNum(r.tot)}${esc(r.lb)}</b><button type="button" data-tr-x="${esc(r.key)}" title="그래프에서 빼기" aria-label="그래프에서 빼기">×</button></div>`).join('') + '</div>';
+    const notes = [];
+    if (B.some((b) => b.part)) notes.push('기간 일부만 들어간 주나 달은 낮게 보일 수 있어요');
+    if (B.some((b) => b.live)) notes.push('진행중인 오늘은 마감 전이라 계속 늘어요');
+    if (notes.length) html += `<div class="small tr-note">${notes.join(' · ')}</div>`;
+    if (trTable) html += trTableHtml(groups, B);
+  }
+  html += `<div class="tr-tools"><span>판매 있는 옵션 ${rows.length}개 · 많이 판 순 · 그래프는 ${TR_MAX}개까지</span><button type="button" data-tr-top>상위 3개</button><button type="button" data-tr-none>모두 끄기</button>${sel.length ? `<button type="button" data-tr-tbl class="${trTable ? 'on' : ''}">${trTable ? '표 닫기' : '표로 보기'}</button>` : ''}</div><div class="tr-list" id="trList"></div>`;
+  out.innerHTML = html;
+  trDrawList();
+  const gk = Object.keys(groups);
+  out.querySelectorAll('.tr-chart').forEach((ch) => { const lb = gk[Number(ch.dataset.g)]; trBindHover(ch, groups[lb], B, geoms[lb]); });
+  out.querySelectorAll('[data-tr-x]').forEach((b) => b.addEventListener('click', () => { trUnpick(b.dataset.trX); trDraw(); }));
+  out.querySelector('[data-tr-top]').addEventListener('click', () => { trSel = []; trSlot = {}; rows.slice(0, 3).forEach((r) => trPick(r.key)); trDraw(); });
+  out.querySelector('[data-tr-none]').addEventListener('click', () => { trSel = []; trSlot = {}; trDraw(); });
+  const tb = out.querySelector('[data-tr-tbl]');
+  if (tb) tb.addEventListener('click', () => { trTable = !trTable; trDraw(); });
+}
+// 아래 옵션 목록 (체크하면 그래프에 들어감, 옵션마다 작은 추이선)
+function trDrawList() {
+  const box = document.getElementById('trList');
+  if (!box || !trState) return;
+  const { rows } = trState;
+  const q = (document.getElementById('trQ').value || '').trim().toLowerCase();
+  const list = q ? rows.filter((r) => `${r.it.store} ${r.it.productName || ''} ${r.it.optionName || ''}`.toLowerCase().includes(q)) : rows;
+  const shown = q || trShowAll ? list : list.slice(0, TR_LIST);
+  let html = shown.map((r) => {
+    const on = trSel.includes(r.key);
+    const c = on ? TR_COLORS[trSlot[r.key]] : '#9ca3af';
+    return `<label class="tr-row${on ? ' on' : ''}"><input type="checkbox" data-tr="${esc(r.key)}"${on ? ' checked' : ''}><span class="tr-key" style="background:${on ? c : 'transparent'}"></span><span class="tr-nm" title="${esc(trName(r))}"><span class="tr-st">${esc(r.it.store)}</span>${esc(r.it.optionName || '')}</span>${trSpark(r.vals, c)}<span class="tr-tot">${fmtNum(r.tot)}${esc(r.lb)}</span></label>`;
+  }).join('');
+  if (!list.length) html = '<div class="small" style="padding:8px">찾는 옵션이 없어요.</div>';
+  if (!q && list.length > TR_LIST) html += `<button type="button" class="tr-more" data-tr-more>${trShowAll ? '접기' : `나머지 ${list.length - TR_LIST}개 더 보기`}</button>`;
+  box.innerHTML = html;
+  box.querySelectorAll('input[data-tr]').forEach((cb) => cb.addEventListener('change', () => {
+    const k = cb.dataset.tr;
+    if (cb.checked && !trPick(k)) { cb.checked = false; alert(`그래프에는 한 번에 ${TR_MAX}개까지 넣을 수 있어요. 위 목록에서 하나 빼고 다시 골라주세요.`); return; }
+    if (!cb.checked) trUnpick(k);
+    const st = box.scrollTop;
+    trDraw();
+    const nb = document.getElementById('trList');
+    if (nb) nb.scrollTop = st;
+  }));
+  const more = box.querySelector('[data-tr-more]');
+  if (more) more.addEventListener('click', () => { trShowAll = !trShowAll; trDrawList(); });
+}
 function renderCalc() {
   const out = document.getElementById('cOut');
   if (!out) return;
@@ -2806,7 +3128,7 @@ function renderCalc() {
       <div>일평균 판매량<b>${n ? fmtSums(Object.fromEntries(Object.entries(qty).map(([k, v]) => [k, v / n]))) : '0'}</b></div>
     </div>`;
   if (miss) html += `<div class="calc-warn">단가 기록이 없는 판매 ${miss}건은 매출에서 빠져 있어요. 탬퍼몽키 4.5 설치 후 다음 자동조회부터 단가가 채워져요.</div>`;
-  if (!n) { out.innerHTML = html + '<div class="small" style="margin-top:8px">이 기간에는 판매 기록이 없어요.</div>'; renderHeatmap(days, fn, {}); return; }
+  if (!n) { out.innerHTML = html + '<div class="small" style="margin-top:8px">이 기간에는 판매 기록이 없어요.</div>'; renderHeatmap(days, fn, {}); renderTrend(days, fn); return; }
   html += '<div class="calc-sec">날짜별</div><table class="calc-tbl"><tr><th>날짜</th><th>판매량</th><th>매출</th></tr>';
   rowsD.forEach(([d, q, w]) => { html += `<tr><td>${d.slice(5).replace('-', '/')} (${'일월화수목금토'[toDate(d).getDay()]})${d === currentDay ? ' 진행중' : ''}</td><td>${fmtSums(q)}</td><td>${fmtWonFull(w)}</td></tr>`; });
   html += '</table><div class="calc-sec">월별</div><table class="calc-tbl"><tr><th>월</th><th>근무일</th><th>판매량</th><th>매출</th><th>일평균</th></tr>';
@@ -2820,6 +3142,7 @@ function renderCalc() {
   }
   out.innerHTML = html;
   renderHeatmap(days, fn, stores);
+  renderTrend(days, fn);
 }
 (function initCalc() {
   const sel = document.getElementById('cScope');
@@ -2828,6 +3151,15 @@ function renderCalc() {
   document.getElementById('cFrom').addEventListener('change', renderCalc);
   document.getElementById('cTo').addEventListener('change', renderCalc);
   document.querySelectorAll('.calc button[data-q]').forEach((b) => b.addEventListener('click', () => calcSetRange(b.dataset.q)));
+})();
+(function initTrend() {
+  document.getElementById('trUnit').addEventListener('change', renderCalc);
+  document.getElementById('trQ').addEventListener('input', trDrawList);
+  let t = null;
+  window.addEventListener('resize', () => {
+    clearTimeout(t);
+    t = setTimeout(() => { const o = document.getElementById('trOut'); if (trState && o && Math.abs(Math.floor(o.clientWidth || 488) - trLastW) > 8) trDraw(); }, 200);
+  });
 })();
 
 // ---------------- 기존 엑셀(네이버 판매량 예측) 양식용 설정 ----------------
