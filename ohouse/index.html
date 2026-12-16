@@ -156,6 +156,18 @@
   .cal-day.blank { border:none; background:transparent; cursor:default; }
   .cal-day.sel { outline:2px solid #222; outline-offset:-1px; }
   .cal-day.has-memo::after { content:''; position:absolute; top:0; right:0; border-left:12px solid transparent; border-top:12px solid #e11d48; z-index:2; }
+  .deal-chip { display:inline-block; margin-left:4px; padding:0 5px; border:0; border-radius:4px; background:#ef4444; color:#fff; font-size:10px; font-weight:800; line-height:16px; cursor:pointer; vertical-align:1px; }
+  .deal-chip:hover { background:#b91c1c; }
+  #dealView { position:fixed; inset:0; z-index:100002; background:rgba(15,23,42,.55); display:flex; align-items:flex-start; justify-content:center; padding:24px 12px; overflow:auto; }
+  #dealView .dv-box { background:#fff; border-radius:10px; box-shadow:0 12px 40px rgba(0,0,0,.3); width:min(1000px, 100%); }
+  #dealView .dv-head { position:sticky; top:0; z-index:1; background:#fff; border-bottom:1px solid #eee; border-radius:10px 10px 0 0; padding:10px 14px; display:flex; flex-wrap:wrap; gap:6px 12px; align-items:center; }
+  #dealView .dv-t { font-weight:800; font-size:15px; }
+  #dealView .dv-s { font-size:13px; color:#444; }
+  #dealView .dv-nav { margin-left:auto; display:flex; flex-wrap:wrap; gap:6px; }
+  #dealView button, #dealView a.dv-a { padding:5px 10px; border:1px solid #ccc; border-radius:6px; background:#fff; font-size:13px; cursor:pointer; color:#222; text-decoration:none; }
+  #dealView button:disabled { opacity:.4; cursor:default; }
+  #dealView .dv-img img { display:block; width:100%; height:auto; border-radius:0 0 10px 10px; }
+  #dealView .dv-msg { padding:40px 20px; text-align:center; color:#888; font-size:14px; }
   #memoTip { position:fixed; z-index:100000; max-width:260px; background:#fffbe6; border:1px solid #d4b106; box-shadow:0 4px 14px rgba(0,0,0,.18); border-radius:4px; padding:6px 8px; font-size:13px; pointer-events:none; }
   #memoTip .mt-t { white-space:pre-wrap; margin:3px 0; }
   #memoEd { position:fixed; z-index:100001; left:50%; top:30%; transform:translateX(-50%); width:min(360px, calc(100vw - 32px)); background:#fffbe6; border:1px solid #d4b106; border-radius:8px; box-shadow:0 10px 30px rgba(0,0,0,.25); padding:12px; }
@@ -1468,6 +1480,7 @@ function renderCalendar() {
   const cal = document.getElementById('cal');
   cal.innerHTML = out;
   decorateMemos(cal);
+  decorateDeals(cal);
   cal.querySelectorAll('[data-pm]').forEach((el) => el.addEventListener('click', () => {
     promoMode = el.dataset.pm;
     try { localStorage.setItem('ohPromoMode', promoMode); } catch (e) { /* 무시 */ }
@@ -2323,6 +2336,79 @@ function decorateMemos(cal) {
     const b = document.getElementById('memoBtn');
     if (b) b.addEventListener('click', () => openMemo(d));
   }
+}
+
+// ---------------- 오늘의딜 캡쳐 (1번 컴퓨터가 매일 찍어서 data/deals 에 올림) ----------------
+// data/deals/index.json = { '날짜': { t: 찍은 시각, f: 그림 파일 } }
+// 달력 날짜 옆 빨간 딜 버튼을 누르면 그 날 캡쳐, 앞뒤 날짜로 넘기면서 비교
+let dealCaps = {};
+const dealDays = () => Object.keys(dealCaps).filter((d) => dealCaps[d] && dealCaps[d].f).sort();
+const dealImgUrl = (day) => `${RAW_BASE}data/deals/${encodeURIComponent(dealCaps[day].f)}?v=${encodeURIComponent(dealCaps[day].t || '')}`;
+function decorateDeals(cal) {
+  cal.querySelectorAll('.cal-day[data-day], .cal-day[data-mday]').forEach((el) => {
+    const day = el.dataset.day || el.dataset.mday;
+    if (!dealCaps[day] || !dealCaps[day].f) return;
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'deal-chip';
+    b.textContent = '딜';
+    b.title = `오늘의딜 캡쳐 보기${dealCaps[day].t ? ` (${dealCaps[day].t.slice(11, 16)} 찍음)` : ''}`;
+    b.addEventListener('click', (e) => { e.stopPropagation(); openDealView(day); });
+    b.addEventListener('contextmenu', (e) => e.stopPropagation());
+    const n = el.querySelector('.n');
+    if (n) n.after(b); else el.prepend(b);
+  });
+}
+function dealKey(e) {
+  const v = document.getElementById('dealView');
+  if (!v) return;
+  if (e.key === 'Escape') closeDealView();
+  else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+    const b = v.querySelector(`[data-dv="${e.key === 'ArrowLeft' ? -1 : 1}"]`);
+    if (b && !b.disabled) { e.preventDefault(); b.click(); }
+  }
+}
+function closeDealView() {
+  const v = document.getElementById('dealView');
+  if (v) v.remove();
+  document.removeEventListener('keydown', dealKey);
+}
+function openDealView(day) {
+  const ds = dealDays();
+  const i = ds.indexOf(day);
+  if (i < 0) return;
+  closeDealView();
+  const c = dealCaps[day];
+  const dt = toDate(day);
+  const label = `${dt.getMonth() + 1}월 ${dt.getDate()}일 (${'일월화수목금토'[dt.getDay()]})${c.t ? ` ${c.t.slice(11, 16)}` : ''}`;
+  // 같은 날 판매 (위에서 고른 스토어, 분류 기준)
+  let sales;
+  if (!isWorkday(day)) {
+    const nw = nextWorkday(day);
+    sales = `쉬는 날이라 판매량은 ${Number(nw.slice(5, 7))}/${Number(nw.slice(8))} 1타임에 합쳐져요`;
+  } else if (dayData[day]) {
+    const won = dayRevenue(day, matchFilter).won;
+    sales = `이 날 판매 <b>${fmtSums(sumsWhere(day, matchFilter))}</b>${won ? ` · 매출 <b>${fmtWonShort(won)}</b>` : ''}${activeStore !== null ? ` <span class="small">(${esc(activeStore)})</span>` : ' <span class="small">(전체 스토어)</span>'}`;
+  } else sales = '이 날 판매 기록 없음';
+  const v = document.createElement('div');
+  v.id = 'dealView';
+  v.innerHTML = `<div class="dv-box" role="dialog" aria-label="오늘의딜 캡쳐">
+    <div class="dv-head"><span class="dv-t">오늘의딜 캡쳐 ${label}</span><span class="dv-s">${sales}</span>
+      <span class="dv-nav"><button type="button" data-dv="-1"${i > 0 ? '' : ' disabled'}>◀ 이전 캡쳐</button><button type="button" data-dv="1"${i < ds.length - 1 ? '' : ' disabled'}>다음 캡쳐 ▶</button><a class="dv-a" href="${esc(dealImgUrl(day))}" target="_blank" rel="noopener">새 탭에서 크게</a><button type="button" data-dv-x>닫기</button></span></div>
+    <div class="dv-img"><img src="${esc(dealImgUrl(day))}" alt="${esc(label)} 오늘의딜 캡쳐"></div>
+  </div>`;
+  document.body.appendChild(v);
+  v.addEventListener('click', (e) => { if (e.target === v) closeDealView(); });
+  v.querySelector('[data-dv-x]').addEventListener('click', closeDealView);
+  v.querySelectorAll('[data-dv]').forEach((b) => b.addEventListener('click', () => { const j = i + Number(b.dataset.dv); if (ds[j]) openDealView(ds[j]); }));
+  const img = v.querySelector('.dv-img img');
+  img.addEventListener('error', () => {
+    const m = document.createElement('div');
+    m.className = 'dv-msg';
+    m.textContent = '그림을 못 불러왔어요. 방금 올라온 거면 1분쯤 뒤에 다시 열어 주세요.';
+    img.replaceWith(m);
+  });
+  document.addEventListener('keydown', dealKey);
 }
 
 function renderAll() {
@@ -3861,7 +3947,7 @@ async function loadApproved() {
 }
 
 async function loadData(isRefresh) {
-  const [latestF, historyF, active, appr, uo, fineText, promoText, adj] = await Promise.all([
+  const [latestF, historyF, active, appr, uo, fineText, promoText, adj, dealText] = await Promise.all([
     fetchRepoFile('data/latest.json'),
     fetchRepoFile('data/history.json'),
     loadActiveProducts(),
@@ -3870,8 +3956,11 @@ async function loadData(isRefresh) {
     fetchRepoFile('data/history_fine.json').then((f) => f.text).catch(() => ''),
     fetchRepoFile('data/promos.json').then((f) => f.text).catch(() => ''),
     loadAdjust(),
+    fetchRepoFile('data/deals/index.json').then((f) => f.text).catch(() => ''),
   ]);
   try { promosData = promoText ? JSON.parse(promoText) || {} : {}; } catch (e) { promosData = {}; }
+  // 오늘의딜 캡쳐 목록 (못 읽으면 전에 읽은 것 그대로)
+  if (dealText) { try { dealCaps = JSON.parse(dealText) || {}; } catch (e) { /* 그대로 */ } }
   unitOverride = uo;
   if (!saving) approved = appr;
   if (!saving && adj) setAdjust(adj);
