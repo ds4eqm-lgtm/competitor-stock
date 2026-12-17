@@ -2373,6 +2373,43 @@ function closeDealView() {
   if (v) v.remove();
   document.removeEventListener('keydown', dealKey);
 }
+// 내려받는 파일 이름은 1번 컴퓨터 바탕화면 캡쳐와 같은 모양 (2026-12-17_0926_오늘의딜_공구DIY.jpg)
+function dealFileName(day) {
+  const c = dealCaps[day] || {};
+  const hm = /^\d{4}-\d{2}-\d{2}[T ](\d{2}):(\d{2})/.exec(c.t || '');
+  const ext = ((/\.[a-z0-9]+$/i.exec(c.f || '') || ['.jpg'])[0]).toLowerCase();
+  return `${day}${hm ? `_${hm[1]}${hm[2]}` : ''}_오늘의딜_공구DIY${ext}`;
+}
+function clickDownload(href, name) {
+  const a = document.createElement('a');
+  a.href = href;
+  a.download = name;
+  a.style.display = 'none';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+}
+async function downloadDeal(day, btn) {
+  if (!dealCaps[day] || !dealCaps[day].f) return;
+  const label = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = '받는 중…';
+  const name = dealFileName(day);
+  try {
+    // 그림이 다른 주소(raw)에 있어서 그냥 링크로는 저장이 안 되고 열리기만 함 → 받아서 파일로 저장
+    const res = await fetch(dealImgUrl(day));
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const url = URL.createObjectURL(await res.blob());
+    clickDownload(url, name);
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  } catch (e) {
+    // raw 주소가 안 될 때는 대시보드와 같은 주소(깃허브 페이지)에서 받기
+    clickDownload(`data/deals/${encodeURIComponent(dealCaps[day].f)}`, name);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = label;
+  }
+}
 function openDealView(day) {
   const ds = dealDays();
   const i = ds.indexOf(day);
@@ -2394,19 +2431,22 @@ function openDealView(day) {
   v.id = 'dealView';
   v.innerHTML = `<div class="dv-box" role="dialog" aria-label="오늘의딜 캡쳐">
     <div class="dv-head"><span class="dv-t">오늘의딜 캡쳐 ${label}</span><span class="dv-s">${sales}</span>
-      <span class="dv-nav"><button type="button" data-dv="-1"${i > 0 ? '' : ' disabled'}>◀ 이전 캡쳐</button><button type="button" data-dv="1"${i < ds.length - 1 ? '' : ' disabled'}>다음 캡쳐 ▶</button><a class="dv-a" href="${esc(dealImgUrl(day))}" target="_blank" rel="noopener">새 탭에서 크게</a><button type="button" data-dv-x>닫기</button></span></div>
+      <span class="dv-nav"><button type="button" data-dv-dl title="이 캡쳐 사진을 컴퓨터에 저장 (${esc(dealFileName(day))})">⬇︎ 다운로드</button><button type="button" data-dv="-1"${i > 0 ? '' : ' disabled'}>◀ 이전 캡쳐</button><button type="button" data-dv="1"${i < ds.length - 1 ? '' : ' disabled'}>다음 캡쳐 ▶</button><a class="dv-a" href="${esc(dealImgUrl(day))}" target="_blank" rel="noopener">새 탭에서 크게</a><button type="button" data-dv-x>닫기</button></span></div>
     <div class="dv-img"><img src="${esc(dealImgUrl(day))}" alt="${esc(label)} 오늘의딜 캡쳐"></div>
   </div>`;
   document.body.appendChild(v);
   v.addEventListener('click', (e) => { if (e.target === v) closeDealView(); });
   v.querySelector('[data-dv-x]').addEventListener('click', closeDealView);
   v.querySelectorAll('[data-dv]').forEach((b) => b.addEventListener('click', () => { const j = i + Number(b.dataset.dv); if (ds[j]) openDealView(ds[j]); }));
+  const dl = v.querySelector('[data-dv-dl]');
+  dl.addEventListener('click', () => downloadDeal(day, dl));
   const img = v.querySelector('.dv-img img');
   img.addEventListener('error', () => {
     const m = document.createElement('div');
     m.className = 'dv-msg';
     m.textContent = '그림을 못 불러왔어요. 방금 올라온 거면 1분쯤 뒤에 다시 열어 주세요.';
     img.replaceWith(m);
+    dl.disabled = true;
   });
   document.addEventListener('keydown', dealKey);
 }
