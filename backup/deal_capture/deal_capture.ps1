@@ -4,6 +4,7 @@
 # 저장: 바탕화면 '오늘의딜 캡쳐' 폴더, 파일 이름 예) 2026-12-16_1030_오늘의딜_공구DIY.png
 # 기록: 같은 폴더 캡쳐기록.txt
 # 대시보드: 깃허브 ohouse/data/deals 에 날짜.jpg 와 index.json 을 올리면 오늘의집 대시보드 달력 그 날짜에 빨간 딜 버튼이 생김
+#           대시보드용 그림은 가로 1000픽셀로 줄여서 올리고(하루 100KB 안팎), 1년 지난 건 깃허브에서 자동으로 지움 (바탕화면 원본은 그대로)
 #           깃허브 토큰은 설치할 때 한 번 넣고, 이 컴퓨터 이 윈도우 계정만 풀 수 있게 암호화해서 저장 (깃허브에는 안 올라감)
 #
 # 설치: deal_capture_register.bat 더블클릭 (매일 10시 30분 자동 실행 등록, 토큰 확인, 지금 한 번 캡쳐)
@@ -30,6 +31,9 @@ $WaitMs = 20000      # 페이지 안 시간으로 20초 지난 뒤 찍음 (목�
 $MaxMs = 90000       # 아무리 늦어도 90초 안에 찍음
 $Repo = 'ds4eqm-lgtm/competitor-stock'
 $RepoDir = 'ohouse/data/deals'
+$UploadWidth = 1000  # 대시보드용 그림 가로 (픽셀)
+$UploadQuality = 75  # 대시보드용 그림 화질 (JPG, 100 이 최고)
+$KeepDays = 365      # 깃허브(대시보드)에는 최근 1년 캡쳐만 남김
 $HomeDir = Join-Path $env:LOCALAPPDATA 'OhouDealCapture'
 $TokenFile = Join-Path $HomeDir 'github_token.dat'
 $SaveDir = Join-Path ([Environment]::GetFolderPath('Desktop')) '오늘의딜 캡쳐'
@@ -126,11 +130,23 @@ function Save-Stamped([string]$raw, [string]$out, [string]$jpg, $page, [datetime
       $g.DrawImage($src, 0, $band, $src.Width, $src.Height)
       $bmp.Save($out, [System.Drawing.Imaging.ImageFormat]::Png)
       if ($jpg) {
-        $codec = [System.Drawing.Imaging.ImageCodecInfo]::GetImageEncoders() | Where-Object { $_.MimeType -eq 'image/jpeg' } | Select-Object -First 1
-        $ep = New-Object System.Drawing.Imaging.EncoderParameters -ArgumentList 1
-        $ep.Param[0] = New-Object System.Drawing.Imaging.EncoderParameter -ArgumentList ([System.Drawing.Imaging.Encoder]::Quality), ([long]80)
-        $bmp.Save($jpg, $codec, $ep)
-        $ep.Dispose()
+        # 대시보드용: 가로를 줄이고 JPG 로 (깃허브에 쌓이는 양 줄이기)
+        $uw = [Math]::Min($UploadWidth, $bmp.Width)
+        $uh = [int][Math]::Round($bmp.Height * $uw / $bmp.Width)
+        $small = New-Object System.Drawing.Bitmap -ArgumentList $uw, $uh
+        try {
+          $sg = [System.Drawing.Graphics]::FromImage($small)
+          try {
+            $sg.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
+            $sg.PixelOffsetMode = [System.Drawing.Drawing2D.PixelOffsetMode]::HighQuality
+            $sg.DrawImage($bmp, 0, 0, $uw, $uh)
+          } finally { $sg.Dispose() }
+          $codec = [System.Drawing.Imaging.ImageCodecInfo]::GetImageEncoders() | Where-Object { $_.MimeType -eq 'image/jpeg' } | Select-Object -First 1
+          $ep = New-Object System.Drawing.Imaging.EncoderParameters -ArgumentList 1
+          $ep.Param[0] = New-Object System.Drawing.Imaging.EncoderParameter -ArgumentList ([System.Drawing.Imaging.Encoder]::Quality), ([long]$UploadQuality)
+          $small.Save($jpg, $codec, $ep)
+          $ep.Dispose()
+        } finally { $small.Dispose() }
       }
       $f1.Dispose(); $f2.Dispose(); $bg.Dispose(); $sub.Dispose()
     } finally { $g.Dispose(); $bmp.Dispose() }
@@ -175,6 +191,10 @@ function Get-DirShas([string]$tok) {
   }
   return $map
 }
+function Remove-RepoFile([string]$tok, [string]$path, [string]$sha, [string]$msg) {
+  $body = '{"message":"' + $msg + '","branch":"main","sha":"' + $sha + '"}'
+  Invoke-RestMethod -Uri ('https://api.github.com/repos/{0}/contents/{1}' -f $Repo, $path) -Headers (Get-GhHeaders $tok) -Method Delete -Body ([Text.Encoding]::UTF8.GetBytes($body)) -ContentType 'application/json' -TimeoutSec 60 | Out-Null
+}
 function Send-RepoFile([string]$tok, [string]$path, [byte[]]$bytes, [string]$sha, [string]$msg) {
   $body = '{"message":"' + $msg + '","branch":"main","content":"' + [Convert]::ToBase64String($bytes) + '"'
   if ($sha) { $body += ',"sha":"' + $sha + '"' }
@@ -182,8 +202,10 @@ function Send-RepoFile([string]$tok, [string]$path, [byte[]]$bytes, [string]$sha
   Invoke-RestMethod -Uri ('https://api.github.com/repos/{0}/contents/{1}' -f $Repo, $path) -Headers (Get-GhHeaders $tok) -Method Put -Body ([Text.Encoding]::UTF8.GetBytes($body)) -ContentType 'application/json' -TimeoutSec 120 | Out-Null
 }
 # index.json = { "날짜": { "t": 찍은 시각, "f": 그림 파일 } }, 대시보드가 이걸 보고 달력에 딜 버튼을 붙임
+# 1년 지난 날짜는 목록에서 뺌 (그림은 Publish-Capture 에서 지움)
 function Update-DealIndex([string]$tok, [string]$day, [string]$file, [datetime]$when) {
   $inv = [System.Globalization.CultureInfo]::InvariantCulture
+  $cut = $when.AddDays(-$KeepDays).ToString('yyyy-MM-dd', $inv)
   for ($i = 1; $i -le 3; $i++) {
     $sha = ''
     $all = @{}
@@ -197,6 +219,7 @@ function Update-DealIndex([string]$tok, [string]$day, [string]$file, [datetime]$
       if ((Get-HttpCode $_) -ne 404) { throw }
     }
     $all[$day] = @{ t = $when.ToString('yyyy-MM-dd''T''HH:mm:ss', $inv); f = $file }
+    foreach ($k in @($all.Keys | Where-Object { $_ -lt $cut })) { $all.Remove($k) }
     $parts = foreach ($k in ($all.Keys | Sort-Object)) { '"{0}":{{"t":"{1}","f":"{2}"}}' -f $k, $all[$k].t, $all[$k].f }
     $json = '{' + ($parts -join ',') + '}'
     try {
@@ -216,6 +239,15 @@ function Publish-Capture([string]$tok, [string]$jpg, [datetime]$when) {
   $shas = Get-DirShas $tok
   Send-RepoFile $tok ('{0}/{1}' -f $RepoDir, $file) ([IO.File]::ReadAllBytes($jpg)) ([string]$shas[$file]) ('deal capture ' + $when.ToString('yyyy-MM-dd HH:mm', $inv))
   Update-DealIndex $tok $day $file $when
+  # 1년 지난 캡쳐 그림은 깃허브에서 지움 (목록에서 먼저 빠져서 대시보드에는 영향 없음, 바탕화면 원본은 그대로)
+  $cut = $when.AddDays(-$KeepDays).ToString('yyyy-MM-dd', $inv)
+  $del = 0
+  foreach ($name in @($shas.Keys)) {
+    if ($name -match '^(\d{4}-\d{2}-\d{2})\.jpg$' -and $Matches[1] -lt $cut) {
+      try { Remove-RepoFile $tok ('{0}/{1}' -f $RepoDir, $name) ([string]$shas[$name]) ('deal capture cleanup ' + $name); $del++ } catch { }
+    }
+  }
+  if ($del) { Write-Log ('1년 지난 캡쳐 {0}장을 깃허브에서 지움 (바탕화면 원본은 그대로)' -f $del) }
   return $file
 }
 
