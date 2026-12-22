@@ -556,7 +556,7 @@ async function tokenProblem(token) {
 }
 
 async function enableEditing(opts) {
-  const t = prompt('이 컴퓨터에서 처음 한 번만 연결 코드(깃허브 토큰)를 붙여넣어 주세요.\n관리용 컴퓨터 대시보드 위쪽 \'다른 컴퓨터 연결 코드 복사\'를 누르면 복사돼요.\n(github_pat_ 로 시작하는 값, 이 컴퓨터 크롬에만 저장돼서 다음부터는 안 물어봐요)');
+  const t = prompt('이 기기(컴퓨터, 휴대폰)에서 처음 한 번만 연결 코드(깃허브 토큰)를 붙여넣어 주세요.\n관리용 컴퓨터 대시보드 위쪽 \'다른 컴퓨터 연결 코드 복사\'를 누르면 복사돼요.\n(github_pat_ 로 시작하는 값, 이 기기 브라우저에만 저장돼서 다음부터는 안 물어봐요)');
   if (!t) return false;
   const token = t.trim().replace(/^["']|["']$/g, '');
   const prob = await tokenProblem(token);
@@ -1840,7 +1840,7 @@ function recordsHtml(key, day, all) {
   }
 
   const arcNote = list.some((e) => e.arc) ? `<div class="small" style="margin:4px 0;color:#92400e">${KEEP_DAYS}일 지난 기록은 재고가 바뀐 시각만 남아 있어요 (변화없음 시간은 빠짐)</div>` : '';
-  let html = arcNote + (canEdit ? '<div class="adj-hint">재고가 줄거나 늘어난 숫자를 누르면 판매·입고에서 빼거나 셀 수량을 바꿀 수 있어요. 뺀 양은 표의 제외 칸과 제외 내역에 따로 모여요.</div>' : '') + '<div class="recs">';
+  let html = arcNote + '<div class="adj-hint">재고가 줄거나 늘어난 숫자를 누르면 판매·입고에서 빼거나 셀 수량을 바꿀 수 있어요. 뺀 양은 표의 제외 칸과 제외 내역에 따로 모여요.' + (canEdit ? '' : ' 이 기기에서 처음 고칠 때 한 번만 연결 코드를 물어봐요.') + '</div>' + '<div class="recs">';
   let lastDay = '';
   let prev = null;
   if (all) {
@@ -1890,7 +1890,7 @@ function recLine(e, prev, fl, key) {
     else if (d < 0) diff = `<span class="p">+${(-d).toLocaleString()} 입고</span>`;
     else diff = '<span class="base">변화없음</span>';
     // 편집 가능한 컴퓨터는 변동 숫자를 눌러 제외하거나 셀 수량을 바꿈
-    if (d !== 0 && canEdit) diff = `<button type="button" class="adj-btn" data-adj="${esc(evId(key, e.t))}" title="눌러서 이 변동을 ${d > 0 ? '판매' : '입고'}에서 빼거나 셀 수량 바꾸기">${diff}</button>`;
+    if (d !== 0) diff = `<button type="button" class="adj-btn" data-adj="${esc(evId(key, e.t))}" title="눌러서 이 변동을 ${d > 0 ? '판매' : '입고'}에서 빼거나 셀 수량 바꾸기">${diff}</button>`;
   }
   return `<div class="r${isFineT(e.t) ? ' fine' : ''}${cls}"${isFineT(e.t) ? ' title="10분 조회 기록"' : ''}><span>${fmtDT(e.dt)}${e.nextDay ? ' (다음 기록)' : ''}</span><span>${e.v.toLocaleString()}개</span><span>${diff}</span></div>`;
 }
@@ -1937,9 +1937,7 @@ function susHtml(key, v) {
     const id = evId(key, t);
     const on = approved.has(id);
     html += `<div class="ev"><span>${fmtDT(toDate(t))}</span><b>-${d.toLocaleString()}개</b><span class="why">${esc(why)}</span>
-      ${canEdit
-        ? `<button data-approve="${esc(id)}" class="${on ? 'on' : ''}">${on ? '판매로 인정됨 (취소)' : '판매로 인정'}</button><button data-adj="${esc(id)}">제외 또는 수량 바꾸기</button>`
-        : `<span class="${on ? 'ok' : 'why'}">${on ? '판매로 인정됨' : '미인정'}</span>`}</div>`;
+      <button data-approve="${esc(id)}" class="${on ? 'on' : ''}">${on ? '판매로 인정됨 (취소)' : '판매로 인정'}</button><button data-adj="${esc(id)}">제외 또는 수량 바꾸기</button></div>`;
   });
   return html + '</div>';
 }
@@ -2209,13 +2207,11 @@ function renderTable() {
     });
   });
   tbody.querySelectorAll('button[data-approve]').forEach((b) => {
-    b.addEventListener('click', (e) => {
+    b.addEventListener('click', async (e) => {
       e.stopPropagation();
       const id = b.dataset.approve;
-      if (!canEdit) {
-        alert('이 컴퓨터는 보기 전용이에요. 위쪽의 "이 컴퓨터에서도 편집 켜기"를 먼저 눌러주세요.');
-        return;
-      }
+      // 휴대폰처럼 아직 편집을 안 켠 기기는 처음 한 번만 연결 코드를 묻고 바로 이어서 저장
+      if (!canEdit && !(await enableEditing({ noRender: true }))) return;
       if (saving) return;
       const on = !approved.has(id);
       if (on) approved.add(id); else approved.delete(id);
@@ -2320,9 +2316,22 @@ async function saveAdj(id, val) {
   }
 }
 function closeAdj() { const b = document.getElementById('adjEd'); if (b) b.remove(); }
+// 휴대폰: 표가 넓어서 화면이 옆으로 길어지면 고정 창이 오른쪽 밖처럼 안 보이는 곳에 뜸 → 지금 보고 있는 화면 가운데 위쪽에 띄움
+// (컴퓨터처럼 화면이 안 넓어진 경우는 원래 자리 그대로)
+const coarsePointer = () => { try { return matchMedia('(pointer: coarse)').matches; } catch (e) { return false; } };
+function placeInView(el) {
+  const v = window.visualViewport;
+  if (!v || (window.innerWidth <= v.width + 1 && !v.offsetLeft && !v.offsetTop && v.scale <= 1.01)) return;
+  el.style.boxSizing = 'border-box';
+  el.style.width = Math.round(Math.min(430, v.width - 16)) + 'px';
+  el.style.transform = 'none';
+  el.style.left = Math.round(v.offsetLeft + (v.width - el.offsetWidth) / 2) + 'px';
+  el.style.top = Math.round(v.offsetTop + Math.min(80, v.height * 0.1)) + 'px';
+}
 // 변동 하나 열기 (id = 옵션키|변동이 보인 기록 시각)
-function openAdj(id) {
-  if (!canEdit) { alert(VIEW_ONLY_MSG); return; }
+async function openAdj(id) {
+  // 휴대폰처럼 아직 편집을 안 켠 기기는 처음 한 번만 연결 코드를 묻고 바로 창을 엶
+  if (!canEdit && !(await enableEditing({ noRender: true }))) return;
   if (saving) return;
   closeAdj();
   const cut = id.lastIndexOf('|');
@@ -2352,6 +2361,7 @@ function openAdj(id) {
     <div class="ae-r">${word}로 셀 수량 <input type="number" min="0" max="${d}" step="1" value="${cur ? curN : big ? 0 : d}">개 <span class="small" data-ae-hint></span><button type="button" data-ae-s>이 수량으로 저장</button></div>
     <div class="ae-r" style="justify-content:flex-end">${cur ? '<button type="button" data-ae-r>원래대로 되돌리기</button>' : ''}<button type="button" data-ae-c>닫기</button></div>`;
   document.body.appendChild(box);
+  placeInView(box);
   const inp = box.querySelector('input');
   const hint = box.querySelector('[data-ae-hint]');
   const showHint = () => {
@@ -2384,13 +2394,14 @@ function openAdj(id) {
   const rv = box.querySelector('[data-ae-r]');
   if (rv) rv.addEventListener('click', () => go(null));
   inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') saveN(); if (e.key === 'Escape') closeAdj(); });
-  inp.focus(); inp.select();
+  // 휴대폰은 자판이 바로 올라와 창을 가리지 않게, 숫자 칸을 직접 누를 때만 자판이 뜸
+  if (!coarsePointer()) { inp.focus(); inp.select(); }
 }
 function bindAdj(root) {
   root.querySelectorAll('[data-adj]').forEach((b) => b.addEventListener('click', (e) => { e.stopPropagation(); e.preventDefault(); openAdj(b.dataset.adj); }));
-  root.querySelectorAll('[data-adj-undo]').forEach((b) => b.addEventListener('click', (e) => {
+  root.querySelectorAll('[data-adj-undo]').forEach((b) => b.addEventListener('click', async (e) => {
     e.stopPropagation();
-    if (!canEdit) { alert(VIEW_ONLY_MSG); return; }
+    if (!canEdit && !(await enableEditing({ noRender: true }))) return;
     if (saving || !confirm('이 변동을 원래 계산대로 되돌릴까요?')) return;
     saveAdj(b.dataset.adjUndo, null).catch((err) => alert('되돌리기 저장 실패: ' + err.message));
   }));
@@ -2416,12 +2427,12 @@ function renderAdjBox(days) {
   rows.sort((a, b) => (a.t < b.t ? 1 : a.t > b.t ? -1 : 0));
   let html = `<div class="adj-box"><div class="ab-s"><span>${days.length === 1 ? '이 날' : '이 기간'} 직접 바꾼 변동 <b>${rows.length}건</b></span>${Object.keys(sumS).length || !Object.keys(sumI).length ? `<span>판매에서 뺀 양 <b>${fmtSums(sumS)}</b></span>` : ''}${Object.keys(sumI).length ? `<span>입고에서 뺀 양 <b>${fmtSums(sumI)}</b></span>` : ''}${wait ? '<span class="small">지난 기록 불러오는 중…</span>' : ''}<button type="button" data-adj-list>${adjListOpen ? '목록 접기' : '목록 보기'}</button></div>`;
   if (adjListOpen) {
-    html += `<div class="adj-wrap"><table class="adj-tbl"><tr><th>근무일</th><th>변동 시각</th><th>스토어</th><th>옵션</th><th>구분</th><th class="num">원래 변동</th><th class="num">셈</th><th class="num">뺀 양</th><th>바꾼 사람</th>${canEdit ? '<th></th>' : ''}</tr>`;
+    html += `<div class="adj-wrap"><table class="adj-tbl"><tr><th>근무일</th><th>변동 시각</th><th>스토어</th><th>옵션</th><th>구분</th><th class="num">원래 변동</th><th class="num">셈</th><th class="num">뺀 양</th><th>바꾼 사람</th><th></th></tr>`;
     rows.forEach((r) => {
       const id = evId(r.it.key, r.t);
       const a = adjust[id] || {};
       const sg = r.k === 's' ? '-' : '+';
-      html += `<tr><td>${r.day.slice(5).replace('-', '/')} (${'일월화수목금토'[toDate(r.day).getDay()]})</td><td>${fmtDT(toDate(r.t))}</td><td>${esc(r.it.store)}</td><td>${esc(r.it.optionName || '')}</td><td>${r.k === 's' ? '판매 (감소)' : '입고 (증가)'}</td><td class="num">${sg}${fmtQty(r.it.key, r.d)} <span class="small">${r.d.toLocaleString()}개</span></td><td class="num">${r.c > 0 ? sg + fmtQty(r.it.key, r.c) : '0'}</td><td class="num exc">${r.x > 0 ? fmtQty(r.it.key, r.x) : '-'}</td><td class="small">${esc(a.by || '')} ${esc((a.at || '').replace('T', ' '))}</td>${canEdit ? `<td><button type="button" data-adj="${esc(id)}">수정</button> <button type="button" data-adj-undo="${esc(id)}">되돌리기</button></td>` : ''}</tr>`;
+      html += `<tr><td>${r.day.slice(5).replace('-', '/')} (${'일월화수목금토'[toDate(r.day).getDay()]})</td><td>${fmtDT(toDate(r.t))}</td><td>${esc(r.it.store)}</td><td>${esc(r.it.optionName || '')}</td><td>${r.k === 's' ? '판매 (감소)' : '입고 (증가)'}</td><td class="num">${sg}${fmtQty(r.it.key, r.d)} <span class="small">${r.d.toLocaleString()}개</span></td><td class="num">${r.c > 0 ? sg + fmtQty(r.it.key, r.c) : '0'}</td><td class="num exc">${r.x > 0 ? fmtQty(r.it.key, r.x) : '-'}</td><td class="small">${esc(a.by || '')} ${esc((a.at || '').replace('T', ' '))}</td><td><button type="button" data-adj="${esc(id)}">수정</button> <button type="button" data-adj-undo="${esc(id)}">되돌리기</button></td></tr>`;
     });
     html += '</table></div>';
   }
