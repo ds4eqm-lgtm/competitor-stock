@@ -97,6 +97,55 @@
   .hm-legend span.sw { vertical-align:middle; margin:0 1px; }
   .hm-legend span.sw { display:inline-block; width:16px; height:10px; border-radius:2px; }
   .calc-warn { font-size:12px; color:#b45309; margin-top:6px; }
+  .tr-wrap { max-width:calc(100vw - 64px); }
+  .tr-chart { position:relative; margin-top:4px; }
+  .tr-svg { display:block; width:100%; height:auto; overflow:visible; touch-action:pan-y; }
+  .tr-svg:focus { outline:2px solid #93c5fd; outline-offset:2px; border-radius:4px; }
+  .tr-grid { stroke:#e7e7e7; stroke-width:1; shape-rendering:crispEdges; }
+  .tr-base { stroke:#c2c2c2; }
+  .tr-yt, .tr-xt { font-size:10px; fill:#666; font-variant-numeric:tabular-nums; }
+  .tr-yt { text-anchor:end; }
+  .tr-xt { text-anchor:middle; }
+  .tr-cross { stroke:#9ca3af; stroke-width:1; shape-rendering:crispEdges; }
+  .tr-unit { font-size:12px; font-weight:700; color:#555; margin-top:8px; }
+  .tr-tip { position:absolute; top:4px; z-index:5; pointer-events:none; background:#fff; border:1px solid rgba(11,11,11,.12); border-radius:6px; box-shadow:0 4px 14px rgba(0,0,0,.12); padding:6px 8px; font-size:12px; max-width:270px; }
+  .tr-th { font-weight:700; color:#191919; margin-bottom:3px; white-space:nowrap; }
+  .tr-tr { display:flex; align-items:center; gap:6px; white-space:nowrap; line-height:1.6; }
+  .tr-tr b { color:#191919; font-variant-numeric:tabular-nums; }
+  .tr-tn { color:#666; overflow:hidden; text-overflow:ellipsis; }
+  .tr-key { display:inline-block; width:12px; height:2px; border-radius:1px; flex:none; vertical-align:middle; }
+  .tr-legend { display:flex; flex-direction:column; gap:2px; margin-top:6px; font-size:12px; }
+  .tr-lg { display:flex; align-items:center; gap:6px; min-width:0; }
+  .tr-lg .tr-key { width:14px; height:3px; }
+  .tr-nm { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:#333; }
+  .tr-st { color:#888; margin-right:4px; }
+  .tr-lg b { font-variant-numeric:tabular-nums; color:#191919; white-space:nowrap; }
+  .tr-lg button { border:0; background:none; color:#999; cursor:pointer; font-size:15px; padding:0 4px; line-height:1; }
+  .tr-lg button:hover { color:#333; }
+  .small.tr-note { white-space:normal; margin-top:4px; }
+  .tr-tools { display:flex; flex-wrap:wrap; gap:6px; align-items:center; margin:10px 0 4px; font-size:12px; color:#666; }
+  .tr-tools button { padding:3px 9px; border:1px solid #ccc; border-radius:6px; background:#fff; font-size:12px; cursor:pointer; }
+  .tr-tools button.on { background:#eff6ff; border-color:#93c5fd; }
+  .tr-list { border:1px solid #eee; border-radius:6px; max-height:330px; overflow-y:auto; }
+  .tr-row { display:flex; align-items:center; gap:6px; padding:4px 6px; border-bottom:1px solid #f3f4f6; font-size:12px; cursor:pointer; }
+  .tr-row:hover { background:#f9fafb; }
+  .tr-row.on { background:#f8fafc; }
+  .tr-row input { margin:0; flex:none; }
+  .tr-spark { flex:none; width:64px; height:18px; }
+  .tr-tot { flex:none; min-width:58px; text-align:right; font-variant-numeric:tabular-nums; color:#191919; }
+  .tr-more { display:block; width:100%; border:0; background:#fafafa; padding:6px; font-size:12px; cursor:pointer; color:#555; }
+  .tr-tblwrap { overflow-x:auto; margin-top:6px; }
+  .tr-tblwrap .calc-tbl { width:auto; min-width:100%; }
+  .tr-tblwrap .calc-tbl td, .tr-tblwrap .calc-tbl th { white-space:nowrap; }
+  .tr-tblwrap .calc-tbl th { max-width:170px; overflow:hidden; text-overflow:ellipsis; }
+  #trQ { width:170px; }
+  .tr-cap { font-size:11px; font-weight:700; fill:#191919; text-anchor:middle; font-variant-numeric:tabular-nums; }
+  .tr-xs { font-size:9px; fill:#888; text-anchor:middle; }
+  .tr-band { fill:#f1f5f9; }
+  .tr-key.sq, .tr-lg .tr-key.sq { width:10px; height:10px; border-radius:2px; }
+  .small.tr-help { white-space:normal; margin-bottom:4px; }
+  .tr-find { font-size:12px; color:#1e3a8a; margin:6px 0 2px; }
+  .tr-sub2 { font-size:11px; color:#666; white-space:normal; margin:0 0 3px; }
   .cal-day .v { display:block; margin-top:2px; font-weight:700; font-size:13px; text-align:right; }
   .cal-day .live { display:block; font-size:10px; color:#e0442f; font-weight:700; line-height:1.2; }
   .cal-day.empty { cursor:default; background:#fafafa; color:#ccc; }
@@ -190,6 +239,29 @@
   .recs .p { color:#3b82f6; }
   .recs .base { color:#aaa; }
   .recs .dayhdr { grid-column: 1 / -1; font-weight:700; margin-top:8px; color:#333; }
+  .adj-btn { font:inherit; color:inherit; background:none; border:0; border-bottom:1px dashed #f472b6; padding:0 1px; margin:0; cursor:pointer; }
+  .adj-btn:hover { background:#fdf2f8; }
+  .adj-on { color:#be185d; font-weight:700; }
+  .adj-on s { color:#9ca3af; font-weight:400; }
+  .recs .r.adj { background:#fdf2f8; border-radius:4px; }
+  .adj-hint { font-size:12px; color:#be185d; margin:2px 0 6px; }
+  .exc { font-weight:700; font-size:12px; color:#be185d; white-space:nowrap; }
+  #adjEd { position:fixed; z-index:100001; left:50%; top:20%; transform:translateX(-50%); width:min(400px, calc(100vw - 32px)); background:#fff; border:1px solid #f9a8d4; border-radius:8px; box-shadow:0 10px 30px rgba(0,0,0,.25); padding:12px 14px; font-size:14px; line-height:1.5; }
+  #adjEd .ae-h { font-weight:800; margin-bottom:2px; }
+  #adjEd .ae-r { display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin-top:10px; }
+  #adjEd input { width:90px; font-size:14px; padding:4px 6px; border:1px solid #ccc; border-radius:6px; }
+  #adjEd button { padding:5px 12px; border:1px solid #ccc; border-radius:6px; background:#fff; cursor:pointer; font-size:13px; }
+  #adjEd button.pri { background:#be185d; border-color:#be185d; color:#fff; font-weight:700; }
+  #adjEd button:disabled { opacity:.5; cursor:wait; }
+  .adj-box { border:1px solid #fbcfe8; background:#fdf2f8; border-radius:8px; padding:8px 12px; margin:6px 0; font-size:13px; }
+  .adj-box .ab-s { display:flex; flex-wrap:wrap; gap:6px 16px; align-items:center; }
+  .adj-box .ab-s b { color:#be185d; font-size:15px; }
+  .adj-box button { border:1px solid #f9a8d4; background:#fff; color:#9d174d; border-radius:6px; padding:2px 10px; font-size:12px; cursor:pointer; }
+  .adj-wrap { overflow-x:auto; }
+  .adj-tbl { width:100%; border-collapse:collapse; margin-top:6px; font-variant-numeric:tabular-nums; }
+  .adj-tbl th, .adj-tbl td { padding:4px 6px; border-bottom:1px solid #fce7f3; text-align:left; white-space:nowrap; font-size:12px; }
+  .adj-tbl th { background:#fce7f3; color:#555; cursor:default; }
+  .adj-tbl td.num, .adj-tbl th.num { text-align:right; }
 </style>
 </head>
 <body>
@@ -266,6 +338,16 @@
           </div>
           <div id="hmOut"></div>
         </div>
+        <div class="tr-wrap">
+          <div class="calc-title" style="margin-top:18px">옵션별 판매량 추이</div>
+          <div class="calc-row">
+            <select id="trUnit"><option value="m">월별</option><option value="w">주별</option><option value="d">일별</option></select>
+            <select id="trRange" title="전체 기간은 기록이 있는 모든 근무일, 계산기 기간은 위 매출 계산기에서 고른 기간"><option value="all">전체 기간</option><option value="calc">계산기 기간</option></select>
+            <input type="search" id="trQ" placeholder="옵션명 찾기 (예: 16332)">
+          </div>
+          <div class="small tr-help">옵션명을 찾으면 모든 스토어에서 찾아서 바로 그래프로 보여줘요. 아래 목록은 위 계산기와 같은 스토어 기준이에요.</div>
+          <div id="trOut"></div>
+        </div>
       </div>
     </div>
 
@@ -283,6 +365,7 @@
       <div class="count" id="count"></div>
       <div id="restockBox"></div>
       <div id="rgTotal"></div>
+      <div id="adjBox"></div>
       <table>
         <thead>
           <tr>
@@ -290,8 +373,10 @@
             <th data-key="optionName">옵션</th>
             <th data-key="price" class="num">단가</th>
             <th data-key="s" class="num" id="hS">전체 판매</th>
+            <th data-key="n" class="num" id="hN">판매건수<br><span class="th-sub">재고 줄어든 횟수</span></th>
             <th data-key="rev" class="num" id="hRev">매출</th>
             <th data-key="inc" class="num" id="hInc">입고<br><span class="th-sub">1회 500개 이상 제외</span></th>
+            <th data-key="ex" class="num" id="hEx">제외<br><span class="th-sub">직접 뺀 수량</span></th>
             <th data-key="t1" class="num" id="hT1">1타임 아침물량<br><span class="th-sub">17시~07시 조회</span></th>
             <th data-key="t2" class="num" id="hT2">2타임 오후물량<br><span class="th-sub">08시~16시 조회</span></th>
             <th data-key="k" class="num" id="stockHead">마감 재고</th>
@@ -348,6 +433,7 @@ let items = [];        // 추적중인 옵션 목록
 let itemByKey = {};    // { 옵션키: latest.json 항목 }
 let allItems = [];     // latest.json 전체 (추적 끝난 상품 포함)
 let historyData = {};  // 시간별 재고 기록
+let histFirst = {};    // 옵션마다 history.json(정각 조회) 첫 기록 시각 (10분 조회 기록을 합치기 전)
 let dayData = {};      // { 'YYYY-MM-DD': { key: {s,u,k,from,to} } }
 let currentDay = '';   // 지금 진행중인 영업일
 let selectedDay = '';
@@ -362,6 +448,12 @@ let flagsAll = {};     // 수동변경 의심 { 옵션키: { 시간키: {d, why}
 // 판매로 인정한 의심 건: 깃허브 data/approved.json 에 저장돼서 어느 컴퓨터에서 봐도 똑같음
 // 저장은 탬퍼몽키 스크립트가 깔린 컴퓨터(관리용)에서만 가능, 나머지는 보기 전용
 let approved = new Set();
+// 직접 제외하거나 수량을 바꾼 재고 변동 (data/adjust.json, 대시보드에서 변동 숫자를 눌러 바꿈)
+// { '옵션키|시각': { k: 's' 감소(판매) 또는 'i' 증가(입고), o: 원래 변동량(개), v: 셀 수량(개, 0 = 전부 제외), p: 직전 기록 시각, at: 저장 시각, by: 바꾼 사람 } }
+// 시각 = 변동이 보인 기록 시각 (판매 인정 approved.json 과 같은 키)
+let adjust = {};
+let adjIdx = {};         // { 옵션키: [시각...] }
+let adjListOpen = false; // 제외 내역 목록 펼침
 let canEdit = false;
 let saving = false;
 let sourceText = '';
@@ -376,6 +468,14 @@ let ghToken = '';
 try { ghToken = localStorage.getItem('ghToken') || ''; } catch (e) { /* 무시 */ }
 const editMode = () => (bridgeOk ? 'bridge' : ghToken ? 'token' : null);
 function refreshCanEdit() { canEdit = !!editMode(); setModeLabel(); }
+
+// 알림 이름을 ntfy 가 받는 모양으로 정리 (https://ntfy.sh/이름, ntfy.sh/이름, 따옴표, 띄어쓰기 → 이름만)
+function cleanTopic(raw) {
+  let t = String(raw || '').trim().replace(/^["']+|["']+$/g, '').trim();
+  if (t.includes('/')) { const parts = t.split('/').filter((x) => x.trim()); t = parts.length ? parts[parts.length - 1] : ''; }
+  t = t.split('?')[0].split('#')[0];
+  return t.replace(/[^-_A-Za-z0-9]/g, '');
+}
 
 function sendToTracker(msg) {
   window.postMessage(Object.assign({ from: 'cs-dashboard' }, msg), '*');
@@ -442,18 +542,25 @@ async function saveApprovals(ids, on) {
   }, `판매 인정 ${on ? '추가' : '취소'} ${ids.length}건`);
 }
 
+// 연결 코드(깃허브 토큰)가 이 저장소에 쓸 수 있는지 확인. 문제 있으면 이유 글을 돌려줌
+async function tokenProblem(token) {
+  try {
+    const r = await fetch('https://api.github.com/repos/ds4eqm-lgtm/competitor-stock', { headers: { Authorization: `token ${token}` }, cache: 'no-store' });
+    if (r.status === 401) return '연결 코드가 틀렸거나 만료된 토큰이에요.';
+    if (r.status === 403 || r.status === 404) return '이 토큰은 competitor-stock 저장소에 접근 권한이 없어요.\n깃허브 Settings, Developer settings, Personal access tokens 에서 이 토큰을 눌러 Repository access 에 competitor-stock 을 추가하거나 새로 발급해 주세요.';
+    if (!r.ok) return '깃허브 확인 실패 (상태 ' + r.status + ')';
+    const j = await r.json();
+    if (!(j.permissions && j.permissions.push)) return '이 토큰은 competitor-stock 저장소에 쓰기 권한이 없어요.\n토큰 권한에서 Contents 를 Read and write 로 바꿔 주세요.';
+    return '';
+  } catch (e) { return '깃허브 확인 실패 (인터넷 연결 확인)'; }
+}
+
 async function enableEditing(opts) {
   const t = prompt('이 컴퓨터에서 처음 한 번만 연결 코드(깃허브 토큰)를 붙여넣어 주세요.\n관리용 컴퓨터 대시보드 위쪽 \'다른 컴퓨터 연결 코드 복사\'를 누르면 복사돼요.\n(github_pat_ 로 시작하는 값, 이 컴퓨터 크롬에만 저장돼서 다음부터는 안 물어봐요)');
   if (!t) return false;
   const token = t.trim().replace(/^["']|["']$/g, '');
-  try {
-    const r = await fetch('https://api.github.com/repos/ds4eqm-lgtm/competitor-stock', { headers: { Authorization: `token ${token}` } });
-    const j = await r.json();
-    if (!r.ok || !(j.permissions && j.permissions.push)) throw new Error(r.ok ? '쓰기 권한 없음' : '상태 ' + r.status);
-  } catch (e) {
-    alert('토큰 확인 실패: ' + e.message);
-    return false;
-  }
+  const prob = await tokenProblem(token);
+  if (prob) { alert('토큰 확인 실패: ' + prob); return false; }
   ghToken = token;
   try { localStorage.setItem('ghToken', token); } catch (e) { /* 무시 */ }
   refreshCanEdit();
@@ -475,6 +582,7 @@ async function checkTokenHealth(token) {
   try {
     const r = await fetch('https://api.github.com/repos/ds4eqm-lgtm/competitor-stock', { headers: { Authorization: `token ${token}` }, cache: 'no-store' });
     if (r.status === 401) { bad = true; msg = '깃허브 토큰이 만료됐거나 쓸 수 없는 상태예요. 자동조회 결과가 깃허브에 안 올라가요. 새 토큰을 발급해서 탬퍼몽키 스크립트 23번째 줄에 넣어주세요.'; }
+    else if (r.status === 403 || r.status === 404) { bad = true; msg = '깃허브 토큰이 competitor-stock 저장소에 접근 권한이 없어요. 자동조회 결과가 깃허브에 안 올라가요. 깃허브 토큰 설정에서 Repository access 에 competitor-stock 을 추가해 주세요.'; }
     else if (r.ok) {
       const j = await r.json();
       if (!(j.permissions && j.permissions.push)) { bad = true; msg = '깃허브 토큰에 쓰기 권한이 없어요. 토큰 권한에서 Contents 를 Read and write 로 바꿔주세요.'; }
@@ -628,10 +736,16 @@ function showTokenSetup(m) {
     &nbsp;알림 이름(모르면 비워 두기) <input id="tsTopic" style="width:160px;padding:4px">
     <button id="tsSave" style="margin-left:8px;padding:4px 12px;font-weight:700;border:0;border-radius:6px;cursor:pointer">저장</button>`;
   document.body.insertBefore(el, document.body.firstChild);
-  document.getElementById('tsSave').onclick = () => {
-    const token = document.getElementById('tsTok').value.trim();
-    const topic = document.getElementById('tsTopic').value.trim();
+  document.getElementById('tsSave').onclick = async () => {
+    const token = document.getElementById('tsTok').value.trim().replace(/^["']|["']$/g, '');
+    const topic = cleanTopic(document.getElementById('tsTopic').value);
     if (!token) { alert('연결 코드를 붙여넣어 주세요.'); return; }
+    // 저장 전에 이 저장소에 쓸 수 있는 토큰인지 바로 확인
+    const btn = document.getElementById('tsSave');
+    btn.disabled = true; btn.textContent = '확인 중';
+    const prob = await tokenProblem(token);
+    btn.disabled = false; btn.textContent = '저장';
+    if (prob) { alert(prob); return; }
     sendToTracker({ type: 'setSecrets', token, topic });
   };
 }
@@ -656,6 +770,8 @@ function sendUnitsToTracker() {
   const map = {};
   Object.keys(historyData).forEach((key) => { const pid = key.split('_')[1]; if (pid && !(pid in map)) map[pid] = unitK(key); });
   items.forEach((it) => { map[String(it.product)] = unitK(it.key); });
+  // 옵션만 따로 정한 단위는 옵션키로 같이 보냄 (추적기 6.2부터 사용, 그 전 판은 무시하고 링크 단위로 계산)
+  Object.keys(unitOverride).forEach((k) => { if (k.includes('_')) map[k] = unitK(k); });
   sendToTracker({ type: 'units', map });
 }
 
@@ -687,14 +803,27 @@ function setModeLabel() {
 window.addEventListener('message', (ev) => {
   const m = ev.data;
   if (!m || m.from !== 'cs-tracker') return;
-  if (m.type === 'pong') { showLoginBlock(m); showLoginSkip(m.loginSkip || []); showTokenSetup(m); showFillBar(m); }
+  if (m.type === 'pong') { showLoginBlock(m); showLoginSkip(m.loginSkip || []); showTokenSetup(m); /* 빠진 상품 채우기 초록 줄은 2026-12-08 숨김 (엣지 백업 조회가 대신함) */ }
   if (m.type === 'pong') showTrackerUpdate(m);
   if (m.type === 'secretsSaved') {
     if (m.ok) { setTimeout(() => location.reload(), 300); }
     else alert('저장하지 못했어요. 연결 코드를 다시 붙여넣어 주세요.');
   }
   if (m.type === 'loginBlockCleared') showLoginBlock({});
-  if (m.type === 'notifyResult') alert(m.ok ? '휴대폰으로 테스트 알림을 보냈어요. ntfy 앱에 왔는지 확인해 주세요.' : (m.hasTopic ? '알림 보내기 실패. 인터넷 연결이나 알림 주소 이름을 확인해 주세요.' : '탬퍼몽키 스크립트에 알림 주소 이름(NTFY_TOPIC)이 비어 있어요.'));
+  if (m.type === 'notifyResult') {
+    if (m.ok) alert('휴대폰으로 테스트 알림을 보냈어요. ntfy 앱에 왔는지 확인해 주세요.');
+    else if (m.hasTopic) {
+      // 알림 이름은 있는데 ntfy 가 거절함 → 대부분 주소째 넣었거나 띄어쓰기가 섞인 경우라 이름만 다시 받아서 정리해 저장
+      const why = m.err ? `\n(이유: ${m.err})` : '\n(이유는 추적기 Ver6.3부터 보여요. 위쪽 빨간 줄로 추적기를 먼저 업데이트해 주세요)';
+      const topic = cleanTopic(prompt(`알림 보내기 실패${why}\n\n저장된 알림 이름이 ntfy 가 받는 모양이 아닐 수 있어요.\nntfy 앱에서 구독한 알림 이름을 다시 넣고 확인을 눌러 주세요. (https://ntfy.sh/ 까지 같이 붙여넣어도 이름만 저장돼요)\n새로고침되면 휴대폰 알림 테스트를 한 번 더 눌러 확인해 주세요.\n이름이 맞는데도 또 실패하면 이 컴퓨터 인터넷이나 보안 프로그램이 ntfy.sh 를 막는 경우예요.`) || '');
+      if (topic) sendToTracker({ type: 'setSecrets', topic });
+    }
+    else {
+      // 이 브라우저 추적기에 알림 이름이 없음 → 여기서 바로 넣기 (저장하면 새로고침됨, 그다음 알림 테스트 다시)
+      const topic = cleanTopic(prompt('이 브라우저 추적기에 휴대폰 알림 이름이 비어 있어요.\nntfy 앱에서 구독한 알림 이름을 넣고 확인을 눌러 주세요.\n(새로고침되면 휴대폰 알림 테스트를 한 번 더 눌러 확인)') || '');
+      if (topic) sendToTracker({ type: 'setSecrets', topic });
+    }
+  }
   if (m.type === 'pong' && !bridgeOk) {
     bridgeOk = true;
     // 관리용 컴퓨터는 탬퍼몽키의 토큰으로 읽기도 해서 항상 최신 데이터를 봄 (메모리에만 두고 저장 안 함)
@@ -725,19 +854,37 @@ function soldOf(key, v) {
   (v.ev || []).forEach(([t, d]) => { if (approved.has(evId(key, t))) n += d; });
   return n;
 }
+// 직접 바꾼 변동 찾기 (k: 's' 감소, 'i' 증가)
+const adjOf = (key, t, k) => { if (!adjIdx[key]) return null; const a = adjust[evId(key, t)]; return a && a.k === k ? a : null; };
+// 셀 수량 (0 ~ 실제 변동량)
+const adjCount = (a, d) => Math.max(0, Math.min(d, Math.round(Number(a.v) || 0)));
+function setAdjust(obj) {
+  adjust = obj || {};
+  adjIdx = {};
+  Object.keys(adjust).forEach((id) => { const c = id.lastIndexOf('|'); if (c > 0) (adjIdx[id.slice(0, c)] = adjIdx[id.slice(0, c)] || []).push(id.slice(c + 1)); });
+}
+// 판매건수 = 판매로 센 재고 감소 횟수 + 판매로 인정한 의심 감소 횟수
+// 한 번 조회(보통 1시간) 사이에 주문이 여러 건이어도 1건으로 셈. null = 15일 지난 보관 기록을 아직 불러오는 중
+function cntOf(key, v) {
+  if (!v) return 0;
+  if (v.n == null) return null;
+  let n = v.n;
+  (v.ev || []).forEach(([t]) => { if (approved.has(evId(key, t))) n++; });
+  return n;
+}
 // ---------------- 단위 환산 ----------------
 // 기본: 데코타일 쪽은 1개 = 1박스, 장판 쪽은 1개 = 10cm 라서 10개 = 1m
 // products.txt 링크 뒤에 적으면 그 링크만 따로: '9장' → 9개 = 1박스, '20cm' → 1개 = 20cm (5개 = 1m), '1m' → 1개 = 1m
 const CAT_UNITS = { 장판: { div: 10, label: 'm' } };
 const DEFAULT_UNIT = { div: 1, label: '박스' };
 let unitDiv = {};      // { 상품번호: {div, label} } 링크별 지정
-let unitOverride = {}; // { 상품번호: {div, label} } 대시보드에서 바꾼 단위 (data/units.json, products.txt보다 우선)
+let unitOverride = {}; // { 상품번호 또는 옵션키: {div, label} } 대시보드에서 바꾼 단위 (data/units.json, products.txt보다 우선, 옵션키가 링크보다 우선)
 let productUrl = {};   // { 상품번호: products.txt에 적힌 상품 주소 } 옵션명 누르면 이 주소로 열림
 let productOfKey = {}; // { 옵션키: 상품번호 }
 let catOfKey = {};     // { 옵션키: 분류 }
 function unitOf(key) {
   const pid = productOfKey[key];
-  return unitOverride[pid] || unitDiv[pid] || CAT_UNITS[catOfKey[key]] || DEFAULT_UNIT;
+  return unitOverride[key] || unitOverride[pid] || unitDiv[pid] || CAT_UNITS[catOfKey[key]] || DEFAULT_UNIT;
 }
 const unitK = (key) => unitOf(key).div;
 const unitLabel = (key) => unitOf(key).label;
@@ -827,7 +974,7 @@ function computeDay(rec, day, flags, now, key, sorted) {
   flags = flags || {};
   const { start, split, end } = dayWindow(day);
   const es = sorted || sortedRecs(rec);
-  const mk = () => ({ s: 0, u: 0, x: 0, ev: [], up: 0, upEv: [], uEv: [] });
+  const mk = () => ({ s: 0, u: 0, x: 0, ev: [], up: 0, upEv: [], uEv: [], n: 0, ex: 0, exEv: [] });
   const all = mk();
   const t1 = mk();
   const t2 = mk();
@@ -847,16 +994,29 @@ function computeDay(rec, day, flags, now, key, sorted) {
     const per = e.dt < split ? t2 : t1;
     if (d < 0) {
       // 재고가 늘면 판매 아님. 크게 늘었으면 따로 기록만 해 둠
-      if (isBig(key, -d, DETECT.BIG_RISE)) [per, all].forEach((p) => { p.up += -d; p.upEv.push([nx.t, -d, e.v, nx.v]); });
+      // 직접 바꾼 증가는 확인한 것이라 재고 대량 증가로 표시 안 함
+      if (isBig(key, -d, DETECT.BIG_RISE) && !adjOf(key, nx.t, 'i')) [per, all].forEach((p) => { p.up += -d; p.upEv.push([nx.t, -d, e.v, nx.v]); });
       continue;
     }
     if (d === 0) continue;
     const f = flags[nx.t];
     const gapH = (nx.dt - e.dt) / 3600000;
+    const a = adjOf(key, nx.t, 's');
+    if (a) {
+      // 직접 제외하거나 수량을 바꾼 감소: 셀 수량만 판매(기록이 오래 비었으면 기간불명), 나머지는 제외 누계로
+      const c = adjCount(a, d);
+      [per, all].forEach((p) => {
+        p.ex += d - c; p.exEv.push([nx.t, d, c, d - c]);
+        if (!(c > 0)) return;
+        if (gapH > LONG_GAP_HOURS) { p.u += c; p.uEv.push([e.t, nx.t, c]); }
+        else { p.s += c; p.n++; }
+      });
+      continue;
+    }
     [per, all].forEach((p) => {
       if (f) { p.x += d; p.ev.push([nx.t, d, f.why.join(', ')]); }
       else if (gapH > LONG_GAP_HOURS) { p.u += d; p.uEv.push([e.t, nx.t, d]); }
-      else p.s += d;
+      else { p.s += d; p.n++; } // 판매건수: 판매로 센 감소 1번 = 1건
     });
   }
   if (!any) return null;
@@ -949,7 +1109,7 @@ const KR_HOLIDAYS = [
 let extraOff = new Set();  // products.txt [휴무일]
 let extraWork = new Set(); // products.txt [근무일]
 // 날짜 계산 결과 기억해 두기 (같은 날짜를 옵션 수천 개마다 다시 계산하지 않게). 휴무일 목록을 새로 읽을 때 비움
-const _memo = { wd: new Map(), add: new Map(), pw: new Map(), nw: new Map(), wp: new Map(), dw: new Map() };
+const _memo = { wd: new Map(), add: new Map(), pw: new Map(), nw: new Map(), wp: new Map(), dw: new Map(), ar: new Map() };
 function clearDayMemo() { Object.values(_memo).forEach((m) => m.clear()); }
 function isWorkday(day) {
   if (_memo.wd.has(day)) return _memo.wd.get(day);
@@ -1001,14 +1161,18 @@ function workdayOf(dt) {
 
 // 기록이 오래 비었어도(컴퓨터 꺼짐 등) 그 공백이 한 근무일 범위 안에서 끝나면 그 근무일 판매로 봄
 function mergeParts(parts, end) {
-  const o = { s: 0, u: 0, x: 0, ev: [], up: 0, upEv: [] };
+  const o = { s: 0, u: 0, x: 0, ev: [], up: 0, upEv: [], n: 0, ex: 0, exEv: [] };
   parts.forEach((p) => {
     if (!p) return;
-    let moved = 0;
-    if (end) (p.uEv || []).forEach(([, bT, d]) => { if (toDate(bT) <= end) moved += d; });
+    let moved = 0, movedN = 0;
+    if (end) (p.uEv || []).forEach(([, bT, d]) => { if (toDate(bT) <= end) { moved += d; movedN++; } });
     o.s += (p.s || 0) + moved; o.u += (p.u || 0) - moved; o.x += p.x || 0; o.up += p.up || 0;
+    // 판매건수 (기간불명에서 판매로 옮긴 감소도 1건씩). 보관 기록을 아직 못 불러온 조각이 있으면 null
+    o.n = o.n == null || p.n == null ? null : o.n + p.n + movedN;
+    o.ex += p.ex || 0;
     (p.ev || []).forEach((e) => o.ev.push(e));
     (p.upEv || []).forEach((e) => o.upEv.push(e));
+    (p.exEv || []).forEach((e) => o.exEv.push(e));
   });
   return o;
 }
@@ -1027,6 +1191,130 @@ function stockAtOrBefore(rec, dt) {
 
 // 날짜별 조각(08~16시 조회, 17시~다음날 07시 조회)을 계산한 다음 근무일 단위로 합침
 let esCache = {}; // { 옵션키: 시간순으로 정리한 기록 } 시간대 표에서도 다시 씀
+// ---------------- 보관된 일별 값 다시 확인 ----------------
+// 15일 지난 날은 탬퍼몽키가 그때 계산해 둔 일별 값(latest.json daily)을 씀.
+// 그 값은 그때 규칙과 그때 단위로 계산돼서, 지금 규칙(한 번에 500개 이상 또는 200박스·200m 이상 줄면 이상재고)과 지금 단위로 다시 확인함.
+//  1. 그때 이상재고였는데 지금 기준으로 아니면 판매로 되돌림 (보관 기록 없이도 됨)
+//  2. 그때 판매로 셌는데 지금 기준으로 이상재고면 판매에서 빼서 이상재고로 옮김 (보관 기록 data/archive 를 불러온 뒤에 반영)
+// 옵션의 보관 기록에서 지금 기준으로 이상재고인 감소를 날짜·타임별로 모음 { 날짜: [{ t, d, slot, from, to }] }
+function archivedBigDrops(key) {
+  const rec = fullRec(key);
+  const ts = Object.keys(rec).sort();
+  const out = {};
+  for (let i = 1; i < ts.length; i++) {
+    const d = rec[ts[i - 1]] - rec[ts[i]];
+    if (!(d > 0) || !(d >= DROP_RAW || isBig(key, d, DETECT.BIG_DROP))) continue;
+    // 보관 기록은 바뀐 시각만 남아서 직전 기록이 며칠 전일 수 있음 → 줄어든 조회 한 시간 전부터로 봄 (그때 일별 값도 그렇게 셌음)
+    const b = toDate(ts[i]);
+    const st = new Date(Math.max(toDate(ts[i - 1]).getTime(), b.getTime() - 3600000));
+    const day = bizDayOf(st);
+    (out[day] = out[day] || []).push({ t: ts[i], d, slot: st < dayWindow(day).split ? 't2' : 't1', from: rec[ts[i - 1]], to: rec[ts[i]] });
+  }
+  return out;
+}
+function recheckArchived(key, day, stored, bigDrops) {
+  const a = JSON.parse(JSON.stringify(stored)); // 원본(latest.json)은 그대로 두고 복사본만 고침
+  ['t1', 't2'].forEach((slot) => {
+    const p = a[slot] = a[slot] || {};
+    p.s = p.s || 0; p.x = p.x || 0; p.ev = p.ev || [];
+    p.ev = p.ev.filter(([, d]) => {
+      if (d >= DROP_RAW || isBig(key, d, DETECT.BIG_DROP)) return true;
+      p.x -= d; p.s += d; // 지금 기준으로는 이상재고가 아님 → 판매로
+      return false;
+    });
+    (bigDrops[day] || []).forEach((b) => {
+      if (b.slot !== slot || p.ev.some((e) => e[0] === b.t)) return;
+      // 그때 판매로 센 양이 이 감소보다 적으면 그때 이미 다른 시각으로 걸렀거나 기간불명으로 뺀 것 → 건드리지 않음
+      if (p.s < b.d * 0.9) return;
+      const mv = Math.min(b.d, p.s);
+      if (!(mv > 0)) return;
+      p.s -= mv; p.x += mv;
+      p.ev.push([b.t, mv, `${b.from.toLocaleString()}개에서 ${b.to.toLocaleString()}개로 한 번에 ${fmtQty(key, b.d)} 줄어듦 (${b.d >= DROP_RAW ? `한 번 조회에 ${DROP_RAW}개 이상` : detectNote(key, DETECT.BIG_DROP)}, 지난 기록 다시 확인)`]);
+    });
+  });
+  a.s = a.t1.s + a.t2.s; a.x = a.t1.x + a.t2.x; a.ev = a.t1.ev.concat(a.t2.ev);
+  return a;
+}
+// 보관된 날(15일 지난 날) 하루의 판매건수와 직접 바꾼 감소 위치 (보관 기록 = 재고가 바뀐 시각만 남은 기록)
+// 결과: { t1: 건수, t2: 건수, adj: [{ t, slot, d, a }] }
+function archivedDayInfo(key, day) {
+  const es = fullSorted(key);
+  const { start, split, end } = dayWindow(day);
+  const s0 = start.getTime(), sp = split.getTime(), e0 = end.getTime();
+  const out = { t1: 0, t2: 0, adj: [] };
+  // 줄어든 시작 시각이 이 날 안에 있는 감소만 (줄어든 기록은 그보다 최대 1시간 뒤)
+  for (let i = Math.max(1, firstAtOrAfter(es, start)); i < es.length && es[i].dt.getTime() < e0 + 3600000; i++) {
+    const d = es[i - 1].v - es[i].v;
+    if (!(d > 0)) continue;
+    // 직전 기록이 며칠 전일 수 있어서 줄어든 조회 한 시간 전부터로 봄 (이상재고 다시 확인과 같은 기준)
+    const st = Math.max(es[i - 1].dt.getTime(), es[i].dt.getTime() - 3600000);
+    if (st < s0 || st >= e0) continue;
+    const slot = st < sp ? 't2' : 't1';
+    const a = adjOf(key, es[i].t, 's');
+    if (a) {
+      out.adj.push({ t: es[i].t, slot, d, a });
+      if (!(adjCount(a, d) > 0)) continue;
+    } else if (d >= DROP_RAW || isBig(key, d, DETECT.BIG_DROP)) continue; // 이상재고는 판매건수에서 뺌 (인정하면 따로 더함)
+    out[slot]++;
+  }
+  return out;
+}
+// 판매건수를 세려면 그 날과 다음 날 보관 기록이 다 있어야 함 (없으면 불러오기 시작)
+function archReady(day) {
+  if (_memo.ar.has(day)) return _memo.ar.get(day);
+  const m1 = day.slice(0, 7), m2 = addDays(day, 1).slice(0, 7);
+  const ok = archiveState[m1] === 'done' && archiveState[m2] === 'done';
+  if (!ok) ensureArchive(m1 === m2 ? [m1] : [m1, m2]);
+  _memo.ar.set(day, ok);
+  return ok;
+}
+// 보관된 일별 값에 직접 바꾼 내용과 판매건수를 넣음
+function archivedAdjust(key, day, a) {
+  const ready = archReady(day);
+  const info = archivedDayInfo(key, day);
+  ['t1', 't2'].forEach((slot) => {
+    const p = a[slot];
+    p.u = p.u || 0; p.ex = 0; p.exEv = [];
+    // 직접 바꾼 증가는 재고 대량 증가 표시에서 뺌
+    if (p.upEv && p.upEv.length) { p.upEv = p.upEv.filter((e) => !adjOf(key, e[0], 'i')); p.up = p.upEv.reduce((s, e) => s + e[1], 0); }
+    info.adj.forEach(({ t, slot: sl, d, a: ad }) => {
+      if (sl !== slot) return;
+      const c = adjCount(ad, d);
+      const i = p.ev.findIndex((e) => e[0] === t);
+      if (i >= 0) {
+        // 이상재고로 빼 둔 감소 → 셀 수량만 판매로
+        const mv = p.ev[i][1];
+        p.ev.splice(i, 1); p.x -= mv;
+        const cc = Math.min(c, mv);
+        p.s += cc; p.ex += mv - cc; p.exEv.push([t, d, cc, mv - cc]);
+      } else {
+        // 판매(또는 기간불명)로 센 감소 → 뺀 만큼 덜어냄
+        let want = d - c;
+        const r1 = Math.min(want, p.s); p.s -= r1; want -= r1;
+        const r2 = Math.min(want, p.u); p.u -= r2;
+        p.ex += r1 + r2; p.exEv.push([t, d, d - r1 - r2, r1 + r2]);
+      }
+    });
+    const c = info[slot];
+    p.n = !ready ? null : p.s > 0 ? Math.max(c, 1) : 0;
+  });
+  a.s = a.t1.s + a.t2.s; a.x = a.t1.x + a.t2.x; a.ev = a.t1.ev.concat(a.t2.ev); a.u = a.t1.u + a.t2.u;
+  a.ex = a.t1.ex + a.t2.ex; a.exEv = a.t1.exEv.concat(a.t2.exEv);
+  return a;
+}
+// 15일 지난 달 보관 기록을 처음 열 때 미리 불러옴 (다 불러오면 일별 값을 다시 확인해서 다시 그림)
+function preloadArchives() {
+  let first = '';
+  items.forEach((it) => Object.keys(it.daily || {}).forEach((d) => { if (!first || d < first) first = d; }));
+  const cut = keepCutoff();
+  if (first && first < cut) ensureArchive(monthsBetween(first.slice(0, 7), cut.slice(0, 7)));
+}
+let archiveRebuildTimer = null;
+function rebuildAfterArchive() {
+  clearTimeout(archiveRebuildTimer);
+  archiveRebuildTimer = setTimeout(() => { buildDayData(new Date()); renderAll(); }, 50);
+}
+
 function buildDayData(now) {
   dayData = {};
   esCache = {};
@@ -1046,10 +1334,18 @@ function buildDayData(now) {
       let d = addDays(bizDayOf(toDate(keys[0])), -1);
       for (let g = 0; g < 400 && d <= today; g++) { days.add(d); d = addDays(d, 1); }
     }
+    // 시간별 기록(history.json)이 하루를 다 덮는 날만 새로 계산, 그 전 날은 보관된 일별 값 사용
+    // (10분 조회 기록은 15일보다 길게 남아 있어서 그것만으로 계산하면 정각 조회가 빠져 판매량이 적게 나옴)
+    const hf = histFirst[it.key];
+    let bigDrops = null;
     days.forEach((day) => {
       const r = computeDay(rec, day, flagsAll[it.key], now, it.key, es);
-      if (r && (r.base || !archive[day] || !archive[day].t1)) seg[day] = r;
-      else if (archive[day] && archive[day].t1) seg[day] = Object.assign({ archived: true }, archive[day]);
+      const covered = hf && dayWindow(day).start >= toDate(hf);
+      if (r && ((r.base && covered) || !archive[day] || !archive[day].t1)) seg[day] = r;
+      else if (archive[day] && archive[day].t1) {
+        if (!bigDrops) bigDrops = archivedBigDrops(it.key);
+        seg[day] = Object.assign({ archived: true }, archivedAdjust(it.key, day, recheckArchived(it.key, day, archive[day], bigDrops)));
+      }
     });
     const segDays = Object.keys(seg).sort();
     if (!segDays.length) return;
@@ -1445,7 +1741,7 @@ function ensureArchive(months) {
     archiveState[m] = 'loading';
     fetchRepoFile(`data/archive/${m}.json`).then((f) => { try { archiveData[m] = JSON.parse(f.text || '{}'); } catch (e) { archiveData[m] = {}; } })
       .catch(() => { archiveData[m] = {}; })
-      .then(() => { archiveState[m] = 'done'; Object.keys(fullRecCache).forEach((k) => delete fullRecCache[k]); Object.keys(incCache).forEach((k) => delete incCache[k]); Object.keys(incBigCache).forEach((k) => delete incBigCache[k]); Object.keys(fullSortedCache).forEach((k) => delete fullSortedCache[k]); restockCache = null; renderAll(); });
+      .then(() => { archiveState[m] = 'done'; Object.keys(fullRecCache).forEach((k) => delete fullRecCache[k]); Object.keys(incCache).forEach((k) => delete incCache[k]); Object.keys(incBigCache).forEach((k) => delete incBigCache[k]); Object.keys(incExCache).forEach((k) => delete incExCache[k]); Object.keys(fullSortedCache).forEach((k) => delete fullSortedCache[k]); restockCache = null; rebuildAfterArchive(); });
   });
   return false;
 }
@@ -1464,7 +1760,7 @@ const fullSortedCache = {};
 function fullSorted(key) {
   if (fullSortedCache[key]) return fullSortedCache[key];
   const rec = fullRec(key);
-  return (fullSortedCache[key] = Object.keys(rec).sort().map((t) => ({ dt: toDate(t), v: rec[t] })));
+  return (fullSortedCache[key] = Object.keys(rec).sort().map((t) => ({ t, dt: toDate(t), v: rec[t] })));
 }
 function incOf(key, day) {
   const ck = key + '|' + day;
@@ -1473,23 +1769,33 @@ function incOf(key, day) {
   if (ymd(start) < keepCutoff() && !ensureArchive(monthsBetween(ymd(start).slice(0, 7), ymd(end).slice(0, 7)))) return null; // 불러오는 중
   const es = fullSorted(key);
   const now = new Date();
-  let inc = 0, big = 0;
+  let inc = 0, big = 0, ex = 0;
+  const exEv = [];
   // start 보다 뒤인 첫 기록 위치를 이진 탐색
   let lo = 0, hi = es.length;
   while (lo < hi) { const mid = (lo + hi) >> 1; if (es[mid].dt <= start) lo = mid + 1; else hi = mid; }
   for (let i = Math.max(1, lo); i < es.length; i++) {
     if (es[i].dt > end || es[i].dt > now) break;
     const d = es[i].v - es[i - 1].v;
+    if (!(d > 0)) continue;
+    // 직접 제외하거나 수량을 바꾼 증가는 셀 수량만 입고로 (500개 이상이어도)
+    const a = adjOf(key, es[i].t, 'i');
+    if (a) { const c = adjCount(a, d); inc += c; ex += d - c; exEv.push([es[i].t, d, c, d - c]); }
     // 한 번 조회에 500개 이상 늘어난 건 판매자가 재고 숫자를 고친 것으로 보고 입고에서 뺌
-    if (d > 0) { if (d >= INC_SKIP) big += d; else inc += d; }
+    else if (d >= INC_SKIP) big += d;
+    else inc += d;
   }
   incBigCache[ck] = big;
+  incExCache[ck] = { ex, exEv };
   return (incCache[ck] = inc);
 }
 // 입고에서 뺀 큰 증가 (한 번에 500개 이상)
 const INC_SKIP = 500;
 const incBigCache = {};
 const incBigOf = (key, day) => (incOf(key, day) == null ? 0 : incBigCache[key + '|' + day] || 0);
+// 입고(증가)에서 직접 뺀 양 { ex: 뺀 양(개), exEv: [[시각, 원래, 셈, 뺀 양]] } (null = 불러오는 중)
+const incExCache = {};
+const incExOf = (key, day) => (incOf(key, day) == null ? null : incExCache[key + '|' + day] || { ex: 0, exEv: [] });
 const incCell = (key, inc) => (inc == null ? '<span class="small">…</span>' : inc > 0 ? `<span style="color:#2563eb;font-weight:700">+${fmtNum(toBox(key, inc))}${unitLabel(key)}</span>` : '<span class="small">-</span>');
 
 function recordsHtml(key, day, all) {
@@ -1534,7 +1840,7 @@ function recordsHtml(key, day, all) {
   }
 
   const arcNote = list.some((e) => e.arc) ? `<div class="small" style="margin:4px 0;color:#92400e">${KEEP_DAYS}일 지난 기록은 재고가 바뀐 시각만 남아 있어요 (변화없음 시간은 빠짐)</div>` : '';
-  let html = arcNote + '<div class="recs">';
+  let html = arcNote + (canEdit ? '<div class="adj-hint">재고가 줄거나 늘어난 숫자를 누르면 판매·입고에서 빼거나 셀 수량을 바꿀 수 있어요. 뺀 양은 표의 제외 칸과 제외 내역에 따로 모여요.</div>' : '') + '<div class="recs">';
   let lastDay = '';
   let prev = null;
   if (all) {
@@ -1564,16 +1870,29 @@ function recordsHtml(key, day, all) {
 
 function recLine(e, prev, fl, key) {
   let diff = '';
+  let cls = '';
   if (e.base) diff = '<span class="base">전날 기준</span>';
   else if (prev) {
     const d = prev.v - e.v;
-    if (d > 0 && fl && fl[e.t]) diff = `<span class="s" title="${esc(fl[e.t].why.join(', '))}">-${d.toLocaleString()} 의심</span>`;
+    const a = d > 0 ? adjOf(key, e.t, 's') : d < 0 ? adjOf(key, e.t, 'i') : null;
+    if (a) {
+      // 직접 제외하거나 수량을 바꾼 변동
+      const c = adjCount(a, Math.abs(d));
+      const who = `직접 바꿈${a.by ? ' · ' + a.by : ''}${a.at ? ' · ' + a.at.replace('T', ' ') : ''}`;
+      cls = ' adj';
+      diff = d > 0
+        ? `<span class="adj-on" title="${esc(who)}"><s>-${d.toLocaleString()}</s> ${c > 0 ? `-${c.toLocaleString()}만 판매` : '판매 제외'}</span>`
+        : `<span class="adj-on" title="${esc(who)}"><s>+${(-d).toLocaleString()}</s> ${c > 0 ? `+${c.toLocaleString()}만 입고` : '입고 제외'}</span>`;
+    }
+    else if (d > 0 && fl && fl[e.t]) diff = `<span class="s" title="${esc(fl[e.t].why.join(', '))}">-${d.toLocaleString()} 의심</span>`;
     else if (d > 0) diff = `<span class="d">-${d.toLocaleString()}</span>`;
     else if (d < 0 && isBig(key, -d, DETECT.BIG_RISE)) diff = `<span class="up">▲ +${(-d).toLocaleString()} 대량 증가</span>`;
     else if (d < 0) diff = `<span class="p">+${(-d).toLocaleString()} 입고</span>`;
     else diff = '<span class="base">변화없음</span>';
+    // 편집 가능한 컴퓨터는 변동 숫자를 눌러 제외하거나 셀 수량을 바꿈
+    if (d !== 0 && canEdit) diff = `<button type="button" class="adj-btn" data-adj="${esc(evId(key, e.t))}" title="눌러서 이 변동을 ${d > 0 ? '판매' : '입고'}에서 빼거나 셀 수량 바꾸기">${diff}</button>`;
   }
-  return `<div class="r${isFineT(e.t) ? ' fine' : ''}"${isFineT(e.t) ? ' title="10분 조회 기록"' : ''}><span>${fmtDT(e.dt)}${e.nextDay ? ' (다음 기록)' : ''}</span><span>${e.v.toLocaleString()}개</span><span>${diff}</span></div>`;
+  return `<div class="r${isFineT(e.t) ? ' fine' : ''}${cls}"${isFineT(e.t) ? ' title="10분 조회 기록"' : ''}><span>${fmtDT(e.dt)}${e.nextDay ? ' (다음 기록)' : ''}</span><span>${e.v.toLocaleString()}개</span><span>${diff}</span></div>`;
 }
 // 10분 조회 기록인지 (정시 조회는 HH:00, 10분 조회는 05분, 15분처럼 정시가 아님)
 const isFineT = (t) => !!t && !/T\d\d:00$/.test(t);
@@ -1619,7 +1938,7 @@ function susHtml(key, v) {
     const on = approved.has(id);
     html += `<div class="ev"><span>${fmtDT(toDate(t))}</span><b>-${d.toLocaleString()}개</b><span class="why">${esc(why)}</span>
       ${canEdit
-        ? `<button data-approve="${esc(id)}" class="${on ? 'on' : ''}">${on ? '판매로 인정됨 (취소)' : '판매로 인정'}</button>`
+        ? `<button data-approve="${esc(id)}" class="${on ? 'on' : ''}">${on ? '판매로 인정됨 (취소)' : '판매로 인정'}</button><button data-adj="${esc(id)}">제외 또는 수량 바꾸기</button>`
         : `<span class="${on ? 'ok' : 'why'}">${on ? '판매로 인정됨' : '미인정'}</span>`}</div>`;
   });
   return html + '</div>';
@@ -1636,28 +1955,37 @@ function rangeDays() {
 }
 // 한 옵션의 기간 합계 { raw, box, won, sellDays, miss, perDay: [[day, raw, won]] }
 function rangeOf(key, days) {
-  const o = { raw: 0, box: 0, won: 0, sellDays: 0, miss: 0, perDay: [], inc: 0, big: 0, incWait: false };
+  const o = { raw: 0, box: 0, won: 0, sellDays: 0, miss: 0, perDay: [], inc: 0, big: 0, incWait: false, n: 0, nWait: false, exS: 0, exI: 0 };
   days.forEach((d) => {
     const inc = incOf(key, d);
-    if (inc == null) o.incWait = true; else { o.inc += inc; o.big += incBigOf(key, d); }
+    const ie = incExOf(key, d);
+    const exI = ie ? ie.ex : 0;
+    if (inc == null) o.incWait = true; else { o.inc += inc; o.big += incBigOf(key, d); o.exI += exI; }
     const v = dayData[d] && dayData[d][key];
-    if (!v) { if (inc) o.perDay.push([d, 0, 0, inc]); return; }
+    if (!v) { if (inc || exI) o.perDay.push([d, 0, 0, inc || 0, 0, 0, exI]); return; }
     const raw = soldOf(key, v);
+    const cn = cntOf(key, v);
+    if (cn == null) o.nWait = true; else o.n += cn;
+    o.exS += v.ex || 0;
     const p = priceAt(key, d);
     const won = raw && p != null ? raw * p : 0;
     if (raw && p == null) o.miss++;
     if (raw > 0) o.sellDays++;
     o.raw += raw; o.won += won;
-    o.perDay.push([d, raw, won, inc || 0]);
+    o.perDay.push([d, raw, won, inc || 0, cn || 0, v.ex || 0, exI]);
   });
   o.box = toBox(key, o.raw);
   o.incBox = toBox(key, o.inc);
   o.bigBox = toBox(key, o.big);
+  o.exSBox = toBox(key, o.exS);
+  o.exIBox = toBox(key, o.exI);
   return o;
 }
 function setTableHeads(range) {
   document.getElementById('hS').innerHTML = range ? '기간 판매' : '전체 판매';
+  document.getElementById('hN').innerHTML = `${range ? '기간 판매건수' : '판매건수'}<br><span class="th-sub">재고 줄어든 횟수</span>`;
   document.getElementById('hRev').innerHTML = range ? '기간 매출' : '매출';
+  document.getElementById('hEx').innerHTML = `${range ? '기간 제외' : '제외'}<br><span class="th-sub">직접 뺀 수량</span>`;
   document.getElementById('hT1').innerHTML = range ? '일평균 판매<br><span class="th-sub">근무일 기준</span>' : '1타임 아침물량<br><span class="th-sub">17시~07시 조회</span>';
   document.getElementById('hT2').innerHTML = range ? '판매한 날<br><span class="th-sub">근무일 수</span>' : '2타임 오후물량<br><span class="th-sub">08시~16시 조회</span>';
 }
@@ -1677,11 +2005,12 @@ function renderRangeTable() {
       const r = rangeOf(it.key, days);
       const last = lastRecord(it.key);
       const pr = priceAt(it.key, to);
-      const x = g[pid] = g[pid] || { it, keys: [], site: it.site, store: it.store, optionName: it.productName || it.optionName || '', raw: 0, s: 0, rev: 0, miss: 0, k: 0, kAny: false, last: '', prices: [], perDay: {}, sellDaySet: new Set(), opts: 0, inc: 0, incWait: false };
+      const x = g[pid] = g[pid] || { it, keys: [], site: it.site, store: it.store, optionName: it.productName || it.optionName || '', raw: 0, s: 0, rev: 0, miss: 0, k: 0, kAny: false, last: '', prices: [], perDay: {}, sellDaySet: new Set(), opts: 0, inc: 0, incWait: false, n: 0, nWait: false, exS: 0, exI: 0 };
       x.keys.push(it.key); x.opts++;
       x.site = Math.min(x.site, it.site);
       x.s += r.box; x.rev += r.won; x.miss += r.miss; x.inc += r.incBox; x.big = (x.big || 0) + r.bigBox; x.incWait = x.incWait || r.incWait;
-      r.perDay.forEach(([d, raw, won, inc]) => { const pd = x.perDay[d] = x.perDay[d] || { box: 0, won: 0, inc: 0 }; pd.box += toBox(it.key, raw); pd.won += won; pd.inc += toBox(it.key, inc || 0); if (raw > 0) x.sellDaySet.add(d); });
+      x.n += r.n; x.nWait = x.nWait || r.nWait; x.exS += r.exSBox; x.exI += r.exIBox;
+      r.perDay.forEach(([d, raw, won, inc, cn, exS, exI]) => { const pd = x.perDay[d] = x.perDay[d] || { box: 0, won: 0, inc: 0, n: 0, exS: 0, exI: 0 }; pd.box += toBox(it.key, raw); pd.won += won; pd.inc += toBox(it.key, inc || 0); pd.n += cn || 0; pd.exS += toBox(it.key, exS || 0); pd.exI += toBox(it.key, exI || 0); if (raw > 0) x.sellDaySet.add(d); });
       if (last) { x.k += Number(last.v) || 0; x.kAny = true; }
       const lc = lastCheck(it.key);
       if (lc.t > x.last) { x.last = lc.t; x.lcChanged = lc.changed; } else if (lc.t === x.last && lc.changed) x.lcChanged = true;
@@ -1689,8 +2018,8 @@ function renderRangeTable() {
     });
     rows = Object.values(g).map((x) => Object.assign(x, {
       price: x.prices.length ? Math.min(...x.prices) : -1, priceMax: x.prices.length ? Math.max(...x.prices) : -1,
-      t1: n ? x.s / n : 0, t2: x.sellDaySet.size, k: x.kAny ? x.k : -1, rowKey: 'link:' + x.it.product,
-      perDayList: Object.keys(x.perDay).sort().map((d) => [d, x.perDay[d].box, x.perDay[d].won, x.perDay[d].inc]),
+      t1: n ? x.s / n : 0, t2: x.sellDaySet.size, k: x.kAny ? x.k : -1, rowKey: 'link:' + x.it.product, ex: x.exS + x.exI,
+      perDayList: Object.keys(x.perDay).sort().map((d) => [d, x.perDay[d].box, x.perDay[d].won, x.perDay[d].inc, x.perDay[d].n, x.perDay[d].exS, x.perDay[d].exI]),
     }));
   } else {
     rows = list.map((it) => {
@@ -1699,8 +2028,8 @@ function renderRangeTable() {
       const pr = priceAt(it.key, to);
       return { it, keys: [it.key], site: it.site, store: it.store, optionName: it.optionName || '', s: r.box, rev: r.won, miss: r.miss, t1: n ? r.box / n : 0, t2: r.sellDays,
         price: pr == null ? -1 : pr, priceMax: pr == null ? -1 : pr, k: last ? Number(last.v) : -1, lc: lastCheck(it.key), last: lastCheck(it.key).t, rowKey: it.key,
-        inc: r.incBox, big: r.bigBox, incWait: r.incWait,
-        perDayList: r.perDay.map(([d, raw, won, inc]) => [d, toBox(it.key, raw), won, toBox(it.key, inc || 0)]) };
+        inc: r.incBox, big: r.bigBox, incWait: r.incWait, n: r.n, nWait: r.nWait, exS: r.exSBox, exI: r.exIBox, ex: r.exSBox + r.exIBox,
+        perDayList: r.perDay.map(([d, raw, won, inc, cn, exS, exI]) => [d, toBox(it.key, raw), won, toBox(it.key, inc || 0), cn || 0, toBox(it.key, exS || 0), toBox(it.key, exI || 0)]) };
     });
   }
   rows.sort((a, b) => {
@@ -1710,10 +2039,11 @@ function renderRangeTable() {
   });
   // 합계
   const tot = {};
-  let won = 0, miss = 0;
+  let won = 0, miss = 0, cnt = 0, cntWait = false;
   const totInc = {};
-  rows.forEach((r) => { const lb = unitLabel(r.keys[0]); tot[lb] = (tot[lb] || 0) + r.s; totInc[lb] = (totInc[lb] || 0) + (r.inc || 0); won += r.rev; miss += r.miss; });
-  document.getElementById('rgTotal').innerHTML = `<div class="rg-total"><span>기간 판매 <b>${fmtSums(tot)}</b></span><span>기간 매출 <b>${fmtWonFull(won)}</b></span><span>일평균 매출 <b>${n ? fmtWonFull(won / n) : '0원'}</b></span><span title="한 번 조회에 500개 이상 늘어난 건 판매자가 재고 숫자를 고친 것으로 보고 입고에서 뺐어요">기간 입고 <b style="color:#2563eb">+${fmtSums(totInc)}</b> <span class="small">(1회 500개 이상 증가 제외)</span></span>${miss ? `<span class="calc-warn">단가 없는 판매 ${miss}건 제외</span>` : ''}</div>`;
+  rows.forEach((r) => { const lb = unitLabel(r.keys[0]); tot[lb] = (tot[lb] || 0) + r.s; totInc[lb] = (totInc[lb] || 0) + (r.inc || 0); won += r.rev; miss += r.miss; cnt += r.n || 0; cntWait = cntWait || r.nWait; });
+  document.getElementById('rgTotal').innerHTML = `<div class="rg-total"><span>기간 판매 <b>${fmtSums(tot)}</b></span><span title="판매로 센 재고 감소 횟수예요. 한 번 조회(보통 1시간) 사이에 주문이 여러 건이어도 1건으로 세요">기간 판매건수 <b>${cntWait ? '불러오는 중…' : `${cnt.toLocaleString()}건`}</b></span><span>기간 매출 <b>${fmtWonFull(won)}</b></span><span>일평균 매출 <b>${n ? fmtWonFull(won / n) : '0원'}</b></span><span title="한 번 조회에 500개 이상 늘어난 건 판매자가 재고 숫자를 고친 것으로 보고 입고에서 뺐어요">기간 입고 <b style="color:#2563eb">+${fmtSums(totInc)}</b> <span class="small">(1회 500개 이상 증가 제외)</span></span>${miss ? `<span class="calc-warn">단가 없는 판매 ${miss}건 제외</span>` : ''}</div>`;
+  renderAdjBox(days);
   document.getElementById('count').innerHTML = `${rows.length}개 ${rangeGroup === 'link' ? '링크' : '옵션'} 표시중` +
     (sortKey !== 'site' ? ' · <a href="#" id="siteSort">사이트 순서로 되돌리기</a> <span class="small">(링크 합계 줄은 사이트 순서에서 보여요)</span>' : ' · 사이트 순서 · 제목을 누르면 정렬돼요 (기간 매출 순 추천)');
   const ss = document.getElementById('siteSort');
@@ -1731,20 +2061,22 @@ function renderRangeTable() {
       <td>${url ? `<a class="opt-link" href="${esc(url)}" target="_blank" rel="noopener" title="상품 페이지 새 탭으로 열기">${name}</a>` : name}</td>
       <td class="num">${priceTxt}</td>
       <td class="num sold${r.s >= 10 ? ' sold-high' : ''}">${fmtNum(r.s)}${unitLabel(key)}${unitNote(key) ? `<br><span class="small">${unitNote(key)}</span>` : ''}</td>
+      <td class="num">${r.nWait ? '<span class="small">…</span>' : r.n > 0 ? `${r.n.toLocaleString()}건` : '<span class="small">-</span>'}</td>
       <td class="num" style="color:#047857;font-weight:600">${fmtWonFull(r.rev)}${r.miss ? '<br><span class="small">단가 없는 판매 제외</span>' : ''}</td>
       <td class="num">${r.incWait ? '<span class="small">…</span>' : r.inc > 0 ? `<span style="color:#2563eb;font-weight:700">+${fmtNum(r.inc)}${unitLabel(key)}</span>` : '<span class="small">-</span>'}</td>
+      <td class="num">${exCell(key, r.exS, r.exI, r.incWait)}</td>
       <td class="num">${fmtNum(r.t1)}${unitLabel(key)}</td>
       <td class="num">${r.t2}일</td>
       <td class="num">${r.k >= 0 ? `${r.k.toLocaleString()}개` : '-'}</td>
       <td class="num small">${lastCell(r.lc || { t: r.last, changed: !!r.lcChanged })}</td>
     </tr>`;
     if (openKey === r.rowKey) {
-      html += `<tr class="detail"><td colspan="10"><div class="detail-head"><b>${esc(r.optionName)}</b> 날짜별</div>
-        <table class="rg-days"><tr><th>날짜</th><th>판매 (−)</th><th>매출</th><th>입고 (+)</th></tr>${r.perDayList.filter(([, b, , inc]) => b > 0 || inc > 0).map(([d, b, w, inc]) => `<tr><td>${d.slice(5).replace('-', '/')} (${'일월화수목금토'[toDate(d).getDay()]})</td><td>${b > 0 ? `${fmtNum(b)}${unitLabel(key)}` : '-'}</td><td>${b > 0 ? fmtWonFull(w) : '-'}</td><td>${inc > 0 ? `<span style="color:#2563eb;font-weight:700">+${fmtNum(inc)}${unitLabel(key)}</span>` : '-'}</td></tr>`).join('') || '<tr><td colspan="4">이 기간 판매, 입고 없음</td></tr>'}</table>
+      html += `<tr class="detail"><td colspan="12"><div class="detail-head"><b>${esc(r.optionName)}</b> 날짜별</div>
+        <table class="rg-days"><tr><th>날짜</th><th>판매 (−)</th><th>건수</th><th>매출</th><th>입고 (+)</th><th>제외</th></tr>${r.perDayList.filter(([, b, , inc, cn, es, ei]) => b > 0 || inc > 0 || cn > 0 || es > 0 || ei > 0).map(([d, b, w, inc, cn, es, ei]) => `<tr><td>${d.slice(5).replace('-', '/')} (${'일월화수목금토'[toDate(d).getDay()]})</td><td>${b > 0 ? `${fmtNum(b)}${unitLabel(key)}` : '-'}</td><td>${cn > 0 ? `${cn.toLocaleString()}건` : '-'}</td><td>${b > 0 ? fmtWonFull(w) : '-'}</td><td>${inc > 0 ? `<span style="color:#2563eb;font-weight:700">+${fmtNum(inc)}${unitLabel(key)}</span>` : '-'}</td><td>${es > 0 || ei > 0 ? exCell(key, es, ei, false) : '-'}</td></tr>`).join('') || '<tr><td colspan="6">이 기간 판매, 입고 없음</td></tr>'}</table>
         ${rangeGroup === 'opt' ? unitEditorHtml(r.it) : ''}
       </td></tr>`;
     }
-    if (rangeGroup === 'opt') html += linkSumRow(rows, ri, (x) => ({ s: x.s || 0, rev: x.rev || 0, inc: x.inc > 0 ? x.inc : 0, wait: !!x.incWait }));
+    if (rangeGroup === 'opt') html += linkSumRow(rows, ri, (x) => ({ s: x.s || 0, rev: x.rev || 0, inc: x.inc > 0 ? x.inc : 0, wait: !!x.incWait, n: x.n || 0, nWait: !!x.nWait, exS: x.exS || 0, exI: x.exI || 0 }));
   });
   tbody.innerHTML = html;
   bindUnitEditor(tbody);
@@ -1808,7 +2140,11 @@ function renderTable() {
       const last = lastRecord(it.key);
       const pr = priceAt(it.key, selectedDay);
       const inc = incOf(it.key, selectedDay);
-      return { it, v, inc: inc == null ? -1 : toBox(it.key, inc), incRaw: inc, site: it.site, price: pr == null ? -1 : pr, rev: v && pr != null ? soldOf(it.key, v) * pr : -1, s: v ? soldBox(it.key, v) : -1, t1: v && v.t1 ? soldBox(it.key, v.t1) : -1, t2: v && v.t2 ? soldBox(it.key, v.t2) : -1, k: v ? v.k : -1, store: it.store, optionName: it.optionName || '', lc: lastCheck(it.key), last: lastCheck(it.key).t };
+      const ie = incExOf(it.key, selectedDay);
+      const cn = v ? cntOf(it.key, v) : null;
+      const exS = v ? toBox(it.key, v.ex || 0) : 0;
+      const exI = ie ? toBox(it.key, ie.ex) : 0;
+      return { it, v, inc: inc == null ? -1 : toBox(it.key, inc), incRaw: inc, n: cn == null ? -1 : cn, nRaw: cn, exS, exI, ex: exS + exI, site: it.site, price: pr == null ? -1 : pr, rev: v && pr != null ? soldOf(it.key, v) * pr : -1, s: v ? soldBox(it.key, v) : -1, t1: v && v.t1 ? soldBox(it.key, v.t1) : -1, t2: v && v.t2 ? soldBox(it.key, v.t2) : -1, k: v ? v.k : -1, store: it.store, optionName: it.optionName || '', lc: lastCheck(it.key), last: lastCheck(it.key).t };
     });
 
   rows.sort((a, b) => {
@@ -1818,11 +2154,14 @@ function renderTable() {
   });
 
   const withData = rows.filter((r) => r.v).length;
-  document.getElementById('count').innerHTML = `${rows.length}개 옵션 표시중 (이 날 기록 있는 옵션 ${withData}개, 전체 ${items.length}개)` +
+  const cntTot = rows.reduce((a, r) => a + (r.nRaw > 0 ? r.nRaw : 0), 0);
+  const cntWait = rows.some((r) => r.v && r.nRaw == null);
+  document.getElementById('count').innerHTML = `${rows.length}개 옵션 표시중 (이 날 기록 있는 옵션 ${withData}개, 전체 ${items.length}개) · 판매건수 합계 ${cntWait ? '불러오는 중…' : `${cntTot.toLocaleString()}건`}` +
     (sortKey !== 'site' ? ' · <a href="#" id="siteSort">사이트 순서로 되돌리기</a> <span class="small">(링크 합계 줄은 사이트 순서에서 보여요)</span>' : ' · 사이트 옵션 순서');
   const ss = document.getElementById('siteSort');
   if (ss) ss.addEventListener('click', (e) => { e.preventDefault(); sortKey = 'site'; sortAsc = true; renderTable(); });
 
+  renderAdjBox([selectedDay]);
   const tbody = document.getElementById('tbody');
   let html = '';
   rows.forEach((r, ri) => {
@@ -1834,8 +2173,10 @@ function renderTable() {
       <td>${productUrl[String(r.it.product)] ? `<a class="opt-link" href="${esc(productUrl[String(r.it.product)])}" target="_blank" rel="noopener" title="상품 페이지 새 탭으로 열기">${esc(r.optionName)}</a>` : esc(r.optionName)}${restockBadge(r.it.key, selectedDay)}</td>
       <td class="num">${priceCell(r.it.key, r.price)}</td>
       <td class="num ${hi}">${soldCell(r.v, r.it.key)}${r.v && unitNote(r.it.key) ? `<br><span class="small">${unitNote(r.it.key)}</span>` : ''}</td>
+      <td class="num">${!r.v ? '<span class="small">-</span>' : r.nRaw == null ? '<span class="small">…</span>' : r.nRaw > 0 ? `${r.nRaw.toLocaleString()}건` : '<span class="small">0건</span>'}</td>
       <td class="num" style="color:#047857;font-weight:600">${r.rev > 0 ? fmtWonFull(r.rev) : r.v && r.price < 0 && soldOf(r.it.key, r.v) > 0 ? '<span class="small">단가 없음</span>' : r.v ? '0원' : '-'}</td>
       <td class="num">${incCell(r.it.key, r.incRaw, incBigOf(r.it.key, selectedDay))}</td>
+      <td class="num">${exCell(r.it.key, r.exS, r.exI, r.incRaw == null)}</td>
       <td class="num">${slotCell(r.v && r.v.t1, r.it.key)}</td>
       <td class="num">${slotCell(r.v && r.v.t2, r.it.key)}</td>
       <td class="num">${r.v ? `${Number(r.v.k).toLocaleString()}개` : '-'}</td>
@@ -1843,7 +2184,7 @@ function renderTable() {
     </tr>`;
     if (openKey === r.it.key) {
       const all = showAllFor === r.it.key;
-      html += `<tr class="detail"><td colspan="10">
+      html += `<tr class="detail"><td colspan="12">
         <div class="detail-head">
           <b>${esc(r.optionName)}</b>
           <button data-toggle-all="${esc(r.it.key)}">${all ? '이 날 기록만 보기' : '전체 기록 보기 (최근 15일 + 이전은 바뀐 시각만)'}</button>
@@ -1854,7 +2195,7 @@ function renderTable() {
         ${recordsHtml(r.it.key, selectedDay, all)}
       </td></tr>`;
     }
-    html += linkSumRow(rows, ri, (x) => ({ s: x.v && x.s > 0 ? x.s : 0, rev: x.rev > 0 ? x.rev : 0, inc: x.inc > 0 ? x.inc : 0, wait: x.incRaw == null }));
+    html += linkSumRow(rows, ri, (x) => ({ s: x.v && x.s > 0 ? x.s : 0, rev: x.rev > 0 ? x.rev : 0, inc: x.inc > 0 ? x.inc : 0, wait: x.incRaw == null, n: x.nRaw > 0 ? x.nRaw : 0, nWait: !!x.v && x.nRaw == null, exS: x.exS, exI: x.exI }));
   });
   tbody.innerHTML = html;
 
@@ -1888,6 +2229,7 @@ function renderTable() {
     });
   });
   bindUnitEditor(tbody);
+  bindAdj(tbody);
   tbody.querySelectorAll('button[data-toggle-all]').forEach((b) => {
     b.addEventListener('click', (e) => {
       e.stopPropagation();
@@ -1907,8 +2249,8 @@ function linkSumRow(rows, i, pick) {
   while (j > 0 && String(rows[j - 1].it.product) === pid) j--;
   const n = i - j + 1;
   if (n < 2) return '';
-  const t = { s: 0, rev: 0, inc: 0, wait: false };
-  for (let k = j; k <= i; k++) { const x = pick(rows[k]); t.s += x.s; t.rev += x.rev; t.inc += x.inc; t.wait = t.wait || x.wait; }
+  const t = { s: 0, rev: 0, inc: 0, wait: false, n: 0, nWait: false, exS: 0, exI: 0 };
+  for (let k = j; k <= i; k++) { const x = pick(rows[k]); t.s += x.s; t.rev += x.rev; t.inc += x.inc; t.wait = t.wait || x.wait; t.n += x.n || 0; t.nWait = t.nWait || !!x.nWait; t.exS += x.exS || 0; t.exI += x.exI || 0; }
   const it = rows[i].it;
   const c = productColor(it);
   const lb = unitLabel(it.key);
@@ -1917,10 +2259,175 @@ function linkSumRow(rows, i, pick) {
     <td>링크 합계 <span class="small">옵션 ${n}개${it.productName ? ' · ' + esc(it.productName) : ''}</span></td>
     <td></td>
     <td class="num">${fmtNum(t.s)}${lb}</td>
+    <td class="num">${t.nWait ? '<span class="small">…</span>' : `${t.n.toLocaleString()}건`}</td>
     <td class="num" style="color:#047857">${fmtWonFull(t.rev)}</td>
     <td class="num">${t.inc > 0 ? `<span style="color:#2563eb">+${fmtNum(t.inc)}${lb}</span>` : t.wait ? '<span class="small">…</span>' : '<span class="small">-</span>'}</td>
+    <td class="num">${exCell(it.key, t.exS, t.exI, false)}</td>
     <td colspan="4"></td>
   </tr>`;
+}
+
+// ---------------- 재고 변동 직접 제외·수량 바꾸기 ----------------
+const VIEW_ONLY_MSG = '이 컴퓨터는 보기 전용이에요. 위쪽의 "이 컴퓨터에서도 편집 켜기"를 먼저 눌러주세요.';
+// 제외 칸 (판매에서 뺀 양, 입고에서 뺀 양. 표시 단위로 받음)
+function exCell(key, exS, exI, wait) {
+  const h = [];
+  if (exS > 0) h.push(`<span class="exc" title="직접 판매에서 뺀 재고 감소">판매 -${fmtNum(exS)}${unitLabel(key)}</span>`);
+  if (exI > 0) h.push(`<span class="exc" title="직접 입고에서 뺀 재고 증가">입고 -${fmtNum(exI)}${unitLabel(key)}</span>`);
+  return h.length ? h.join('<br>') : wait ? '<span class="small">…</span>' : '<span class="small">-</span>';
+}
+async function loadAdjust() {
+  try {
+    const { text } = await fetchRepoFile('data/adjust.json');
+    return JSON.parse(text) || {};
+  } catch (e) {
+    return e && e.notFound ? {} : null; // 파일이 없으면 아직 바꾼 게 없음, 못 읽었으면 지금 것 그대로
+  }
+}
+// 바꾼 내용으로 판매량, 입고, 판매건수 다시 계산
+function applyAdjust() {
+  [incCache, incBigCache, incExCache].forEach((c) => Object.keys(c).forEach((k) => delete c[k]));
+  buildDayData(new Date());
+  renderAll();
+}
+// val: { k, o, v, p } 저장, null 이면 원래대로
+async function saveAdj(id, val) {
+  if (!ghToken && !(await enableEditing({ noRender: true }))) throw new Error('연결 코드가 없어서 저장 못 했어요');
+  let by = '';
+  try { by = (localStorage.getItem('viewerName') || '').trim(); } catch (e) { /* 무시 */ }
+  const now = new Date();
+  const rec = val ? Object.assign({}, val, { at: `${ymd(now)}T${pad(now.getHours())}:${pad(now.getMinutes())}`, by }) : null;
+  const before = adjust[id];
+  const local = Object.assign({}, adjust);
+  if (rec) local[id] = rec; else delete local[id];
+  setAdjust(local); // 화면에 먼저 반영하고 저장
+  saving = true; setModeLabel();
+  applyAdjust();
+  try {
+    const res = await ghUpdateJson('data/adjust.json', (obj) => {
+      if (rec) obj[id] = rec; else delete obj[id];
+      return obj;
+    }, `재고 변동 ${rec ? (rec.v > 0 ? '수량 변경' : '제외') : '되돌리기'} ${id}`);
+    setAdjust(res);
+  } catch (e) {
+    const back = Object.assign({}, adjust);
+    if (before) back[id] = before; else delete back[id];
+    setAdjust(back);
+    throw e;
+  } finally {
+    saving = false; setModeLabel();
+    applyAdjust();
+  }
+}
+function closeAdj() { const b = document.getElementById('adjEd'); if (b) b.remove(); }
+// 변동 하나 열기 (id = 옵션키|변동이 보인 기록 시각)
+function openAdj(id) {
+  if (!canEdit) { alert(VIEW_ONLY_MSG); return; }
+  if (saving) return;
+  closeAdj();
+  const cut = id.lastIndexOf('|');
+  const key = id.slice(0, cut), t = id.slice(cut + 1);
+  const rec = fullRec(key);
+  const ts = Object.keys(rec).sort();
+  const i = ts.indexOf(t);
+  if (i < 1) { alert('이 기록의 직전 재고를 못 찾았어요. 잠시 뒤 다시 눌러 주세요.'); return; }
+  const pT = ts[i - 1];
+  const d0 = rec[pT] - rec[t];
+  if (!d0) return;
+  const k = d0 > 0 ? 's' : 'i';
+  const d = Math.abs(d0);
+  const word = k === 's' ? '판매' : '입고';
+  const big = k === 's' ? d >= DROP_RAW || isBig(key, d, DETECT.BIG_DROP) : d >= INC_SKIP;
+  const cur = adjOf(key, t, k);
+  const curN = cur ? adjCount(cur, d) : null;
+  const it = itemByKey[key] || {};
+  const box = document.createElement('div');
+  box.id = 'adjEd';
+  box.innerHTML = `<div class="ae-h">${esc(it.store || '')} · ${esc(it.optionName || key)}</div>
+    <div class="small">${fmtDT(toDate(pT))} ${Number(rec[pT]).toLocaleString()}개 → ${fmtDT(toDate(t))} ${Number(rec[t]).toLocaleString()}개</div>
+    <div style="margin-top:6px">재고 ${k === 's' ? '감소' : '증가'} <b>${k === 's' ? '-' : '+'}${d.toLocaleString()}개</b> <span class="small">(${fmtQty(key, d)})</span></div>
+    ${big ? `<div class="small" style="white-space:normal">${k === 's' ? '한 번에 크게 줄어서 원래는 수동변경 의심으로 판매에서 빠져 있어요 (판매로 인정 전까지)' : `한 번에 ${INC_SKIP}개 이상 늘어서 원래는 입고에서 빠져 있어요`}</div>` : ''}
+    ${cur ? `<div class="adj-on" style="margin-top:4px">지금: ${curN > 0 ? `${curN.toLocaleString()}개만 ${word}로 셈` : `${word}에서 전부 제외`}${cur.by || cur.at ? ` <span class="small">(${esc(cur.by || '')} ${esc((cur.at || '').replace('T', ' '))})</span>` : ''}</div>` : ''}
+    <div class="ae-r"><button type="button" data-ae-x class="pri">${word}에서 전부 제외</button></div>
+    <div class="ae-r">${word}로 셀 수량 <input type="number" min="0" max="${d}" step="1" value="${cur ? curN : big ? 0 : d}">개 <span class="small" data-ae-hint></span><button type="button" data-ae-s>이 수량으로 저장</button></div>
+    <div class="ae-r" style="justify-content:flex-end">${cur ? '<button type="button" data-ae-r>원래대로 되돌리기</button>' : ''}<button type="button" data-ae-c>닫기</button></div>`;
+  document.body.appendChild(box);
+  const inp = box.querySelector('input');
+  const hint = box.querySelector('[data-ae-hint]');
+  const showHint = () => {
+    const v = Number(inp.value);
+    hint.textContent = inp.value !== '' && v >= 0 && v <= d ? `= ${fmtQty(key, v)}, 제외 ${fmtQty(key, d - v)}` : `0 ~ ${d.toLocaleString()} 사이로 넣어 주세요`;
+  };
+  showHint();
+  inp.addEventListener('input', showHint);
+  const go = async (val) => {
+    box.querySelectorAll('button').forEach((b) => { b.disabled = true; });
+    try {
+      await saveAdj(id, val);
+      closeAdj();
+    } catch (e) {
+      alert('저장 실패: ' + e.message + '\n잠시 후 다시 눌러 주세요.');
+      box.querySelectorAll('button').forEach((b) => { b.disabled = false; });
+    }
+  };
+  const saveN = () => {
+    const raw = String(inp.value).trim();
+    const v = Number(raw);
+    if (raw === '' || !Number.isInteger(v) || v < 0 || v > d) { alert(`0 ~ ${d.toLocaleString()} 사이 정수로 넣어 주세요`); return; }
+    // 원래 계산과 같으면 따로 저장할 필요 없음
+    if (v === d && !big) { if (cur) go(null); else closeAdj(); return; }
+    go({ k, o: d, v, p: pT });
+  };
+  box.querySelector('[data-ae-c]').addEventListener('click', closeAdj);
+  box.querySelector('[data-ae-x]').addEventListener('click', () => go({ k, o: d, v: 0, p: pT }));
+  box.querySelector('[data-ae-s]').addEventListener('click', saveN);
+  const rv = box.querySelector('[data-ae-r]');
+  if (rv) rv.addEventListener('click', () => go(null));
+  inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') saveN(); if (e.key === 'Escape') closeAdj(); });
+  inp.focus(); inp.select();
+}
+function bindAdj(root) {
+  root.querySelectorAll('[data-adj]').forEach((b) => b.addEventListener('click', (e) => { e.stopPropagation(); e.preventDefault(); openAdj(b.dataset.adj); }));
+  root.querySelectorAll('[data-adj-undo]').forEach((b) => b.addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (!canEdit) { alert(VIEW_ONLY_MSG); return; }
+    if (saving || !confirm('이 변동을 원래 계산대로 되돌릴까요?')) return;
+    saveAdj(b.dataset.adjUndo, null).catch((err) => alert('되돌리기 저장 실패: ' + err.message));
+  }));
+}
+// 제외 내역: 보고 있는 날(또는 기간)에 직접 바꾼 변동 목록과 뺀 양 누계 (위 스토어·분류 선택 따라감)
+function renderAdjBox(days) {
+  const box = document.getElementById('adjBox');
+  if (!box) return;
+  const rows = [];
+  const sumS = {}, sumI = {};
+  let wait = false;
+  items.filter(matchFilter).forEach((it) => {
+    const lb = unitLabel(it.key);
+    days.forEach((day) => {
+      const v = dayData[day] && dayData[day][it.key];
+      ((v && v.exEv) || []).forEach(([t, d, c, x]) => { rows.push({ day, it, k: 's', t, d, c, x }); if (x > 0) sumS[lb] = (sumS[lb] || 0) + toBox(it.key, x); });
+      const ie = incExOf(it.key, day);
+      if (ie == null) { wait = true; return; }
+      ie.exEv.forEach(([t, d, c, x]) => { rows.push({ day, it, k: 'i', t, d, c, x }); if (x > 0) sumI[lb] = (sumI[lb] || 0) + toBox(it.key, x); });
+    });
+  });
+  if (!rows.length) { box.innerHTML = wait && Object.keys(adjust).length ? '<div class="adj-box small">제외 내역 불러오는 중…</div>' : ''; return; }
+  rows.sort((a, b) => (a.t < b.t ? 1 : a.t > b.t ? -1 : 0));
+  let html = `<div class="adj-box"><div class="ab-s"><span>${days.length === 1 ? '이 날' : '이 기간'} 직접 바꾼 변동 <b>${rows.length}건</b></span>${Object.keys(sumS).length || !Object.keys(sumI).length ? `<span>판매에서 뺀 양 <b>${fmtSums(sumS)}</b></span>` : ''}${Object.keys(sumI).length ? `<span>입고에서 뺀 양 <b>${fmtSums(sumI)}</b></span>` : ''}${wait ? '<span class="small">지난 기록 불러오는 중…</span>' : ''}<button type="button" data-adj-list>${adjListOpen ? '목록 접기' : '목록 보기'}</button></div>`;
+  if (adjListOpen) {
+    html += `<div class="adj-wrap"><table class="adj-tbl"><tr><th>근무일</th><th>변동 시각</th><th>스토어</th><th>옵션</th><th>구분</th><th class="num">원래 변동</th><th class="num">셈</th><th class="num">뺀 양</th><th>바꾼 사람</th>${canEdit ? '<th></th>' : ''}</tr>`;
+    rows.forEach((r) => {
+      const id = evId(r.it.key, r.t);
+      const a = adjust[id] || {};
+      const sg = r.k === 's' ? '-' : '+';
+      html += `<tr><td>${r.day.slice(5).replace('-', '/')} (${'일월화수목금토'[toDate(r.day).getDay()]})</td><td>${fmtDT(toDate(r.t))}</td><td>${esc(r.it.store)}</td><td>${esc(r.it.optionName || '')}</td><td>${r.k === 's' ? '판매 (감소)' : '입고 (증가)'}</td><td class="num">${sg}${fmtQty(r.it.key, r.d)} <span class="small">${r.d.toLocaleString()}개</span></td><td class="num">${r.c > 0 ? sg + fmtQty(r.it.key, r.c) : '0'}</td><td class="num exc">${r.x > 0 ? fmtQty(r.it.key, r.x) : '-'}</td><td class="small">${esc(a.by || '')} ${esc((a.at || '').replace('T', ' '))}</td>${canEdit ? `<td><button type="button" data-adj="${esc(id)}">수정</button> <button type="button" data-adj-undo="${esc(id)}">되돌리기</button></td>` : ''}</tr>`;
+    });
+    html += '</table></div>';
+  }
+  box.innerHTML = html + '</div>';
+  box.querySelector('[data-adj-list]').addEventListener('click', () => { adjListOpen = !adjListOpen; renderAdjBox(days); });
+  bindAdj(box);
 }
 
 // ---------------- 달력 메모 (엑셀 메모처럼 칸 오른쪽 위에 빨간 세모) ----------------
@@ -2026,7 +2533,8 @@ function renderAll() {
 
 // ---------------- 상품별 단위 설정 (대시보드에서 바꾸기) ----------------
 function unitSource(pid, key) {
-  if (unitOverride[pid]) return '대시보드에서 설정';
+  if (unitOverride[key]) return '이 옵션만 대시보드에서 설정';
+  if (unitOverride[pid]) return '링크 전체 대시보드에서 설정';
   if (unitDiv[pid]) return 'products.txt 설정';
   if (CAT_UNITS[catOfKey[key]]) return `${catOfKey[key]} 기본값`;
   return '기본값';
@@ -2037,23 +2545,25 @@ function unitEditorHtml(it) {
   const isM = u.label === 'm';
   const n = isM ? Math.round((100 / u.div) * 100) / 100 : u.div;
   const now = isM ? `1개 = ${n}cm` : u.div > 1 ? `${u.div}장 = 1박스` : '1장 = 1박스';
-  const head = `<b>이 상품 판매 단위</b> 지금: ${now} <span class="small">(${unitSource(pid, it.key)}, 이 링크의 모든 옵션에 적용)</span>`;
-  return `<div class="unit-ed" data-pid="${esc(pid)}">${head}<br>
+  const head = `<b>판매 단위</b> 지금: ${now} <span class="small">(${unitSource(pid, it.key)})</span>`;
+  return `<div class="unit-ed" data-pid="${esc(pid)}" data-okey="${esc(it.key)}">${head}<br>
+    <select data-unit-scope><option value="opt" selected>이 옵션만</option><option value="link">이 링크 모든 옵션</option></select>
     <select data-unit-type><option value="box"${isM ? '' : ' selected'}>박스 단위</option><option value="m"${isM ? ' selected' : ''}>m 단위</option></select>
     <input type="number" data-unit-n min="0.01" step="any" value="${n}" style="width:70px">
     <span data-unit-hint>${isM ? 'cm가 1개' : '장이 1박스'}</span>
     <button data-unit-save>저장</button>
-    ${unitOverride[pid] ? '<button data-unit-reset>products.txt 기준으로 되돌리기</button>' : ''}
+    ${unitOverride[it.key] ? '<button data-unit-reset-opt>이 옵션 설정 지우기</button>' : ''}
+    ${unitOverride[pid] ? '<button data-unit-reset>링크 전체 설정 지우기</button>' : ''}
     ${canEdit ? '' : '<br><span class="small">이 컴퓨터는 처음 저장할 때 한 번만 연결 코드를 물어봐요</span>'}
   </div>`;
 }
-async function saveUnit(pid, val) {
+async function saveUnit(pid, val) { // pid 자리에 옵션키가 오면 그 옵션만
   saving = true; setModeLabel();
   try {
     const res = await ghUpdateJson('data/units.json', (obj) => {
       if (val) obj[pid] = val; else delete obj[pid];
       return obj;
-    }, `상품 ${pid} 단위 ${val ? (val.label === 'm' ? `1개=${Math.round(100 / val.div)}cm` : `${val.div}장=1박스`) : '되돌리기'}`);
+    }, `${String(pid).includes('_') ? '옵션 ' + pid : '상품 ' + pid} 단위 ${val ? (val.label === 'm' ? `1개=${Math.round(100 / val.div)}cm` : `${val.div}장=1박스`) : '되돌리기'}`);
     unitOverride = res || {};
     flagsAll = detectSuspicious(historyData); // 이상재고 기준이 단위에 따라 달라짐
     buildDayData(new Date());
@@ -2068,6 +2578,8 @@ async function saveUnit(pid, val) {
 function bindUnitEditor(root) {
   root.querySelectorAll('.unit-ed[data-pid]').forEach((box) => {
     const pid = box.dataset.pid;
+    const okey = box.dataset.okey;
+    const scope = box.querySelector('[data-unit-scope]');
     const type = box.querySelector('[data-unit-type]');
     const num = box.querySelector('[data-unit-n]');
     const hint = box.querySelector('[data-unit-hint]');
@@ -2076,13 +2588,21 @@ function bindUnitEditor(root) {
       const n = Number(num.value);
       if (!(n > 0)) { alert('0보다 큰 숫자를 넣어주세요'); return; }
       const val = type.value === 'm' ? { div: 100 / n, label: 'm' } : { div: n, label: '박스' };
-      if (!confirm(`이 상품(링크) 모든 옵션의 단위를 ${type.value === 'm' ? `1개 = ${n}cm` : `${n}장 = 1박스`}로 바꿀까요?\n지난 날짜 판매량 표시도 이 기준으로 다시 계산돼요.`)) return;
+      const one = !scope || scope.value === 'opt';
+      const what = one ? '이 옵션' : '이 링크 모든 옵션(따로 설정한 옵션은 제외)';
+      if (!confirm(`${what}의 단위를 ${type.value === 'm' ? `1개 = ${n}cm` : `${n}장 = 1박스`}로 바꿀까요?\n지난 날짜 판매량 표시도 이 기준으로 다시 계산돼요.`)) return;
       if (!canEdit && !(await enableEditing({ noRender: true }))) return;
-      saveUnit(pid, val);
+      saveUnit(one ? okey : pid, val);
+    });
+    const ro = box.querySelector('[data-unit-reset-opt]');
+    if (ro) ro.addEventListener('click', async () => {
+      if (!confirm('이 옵션만 따로 정한 단위를 지울까요? 링크 기준 단위로 돌아가요.')) return;
+      if (!canEdit && !(await enableEditing({ noRender: true }))) return;
+      saveUnit(okey, null);
     });
     const rs = box.querySelector('[data-unit-reset]');
     if (rs) rs.addEventListener('click', async () => {
-      if (!confirm('products.txt 기준 단위로 되돌릴까요?')) return;
+      if (!confirm('링크 전체에 정한 단위를 지울까요? products.txt 기준으로 돌아가요.')) return;
       if (!canEdit && !(await enableEditing({ noRender: true }))) return;
       saveUnit(pid, null);
     });
@@ -2186,6 +2706,9 @@ function calcSetRange(q) {
 // 재고가 줄어든 구간의 시작 시각으로 시간대를 정함 (13:00→14:00 사이 감소 = 13시대)
 // 기간은 매출 계산기와 똑같이 근무일 기준 (첫 근무일의 직전 근무일 16시 ~ 마지막 근무일 16시, 진행중이면 지금까지)
 // 기록 사이가 90분 넘게 비었으면 언제 팔렸는지 몰라서 '시간 모름'으로 따로 셈 (합계에는 포함). 수동변경 의심은 판매로 인정한 것만 넣음
+// 15일 지난 기간은 보관 기록(재고가 바뀐 시각만 남김)까지 합쳐서 계산.
+//   매출 계산기와 똑같이 정각 전체 조회 시각의 재고만 비교 (10분 조회 기록 사이의 오르내림은 안 셈)
+//   정각 조회 시각 = 아무 상품이라도 그 시각 기록이 있는 시각. 그 시각 재고 = 그 시각까지의 마지막 기록
 function renderHeatmap(days, fn, storeWon) {
   storeWon = storeWon || {};
   const out = document.getElementById('hmOut');
@@ -2195,28 +2718,56 @@ function renderHeatmap(days, fn, storeWon) {
   const start = workPeriod(days[0]).start;
   const lastEnd = workPeriod(days[days.length - 1]).end;
   const end = lastEnd > new Date() ? new Date() : lastEnd;
+  const startStr = ymd(start);
+  if (startStr < keepCutoff() && !ensureArchive(monthsBetween(startStr.slice(0, 7), ymd(end).slice(0, 7)))) {
+    out.innerHTML = '<div class="small">15일 지난 시간별 기록을 불러오는 중이에요…</div>';
+    return;
+  }
+  const lo = ymd(new Date(start.getTime() - 86400000));
+  const hi = ymd(new Date(end.getTime() + 86400000)) + 'T99';
+  const runSet = new Set();
+  items.forEach((it) => { Object.keys(fullRec(it.key)).forEach((t) => { if (t >= lo && t <= hi && t.endsWith(':00')) runSet.add(t); }); });
+  const runs = [...runSet].sort();
   const rows = {}; // label -> { h: [24], unit, total, unk }
   let skipped = 0;
   items.forEach((it) => {
     if (!fn(it)) return;
-    const rec = historyData[it.key];
-    if (!rec) return;
-    const fl = flagsAll[it.key] || {};
-    const es = esCache[it.key] || sortedRecs(rec);
+    const rec = fullRec(it.key);
+    const ts = Object.keys(rec).sort();
+    if (ts.length < 2) return;
+    // 정각 조회 시각마다 재고 = 그 시각까지의 마지막 기록
+    const vs = [];
+    let p = 0, cur = null;
+    runs.forEach((t) => { while (p < ts.length && ts[p] <= t) { cur = rec[ts[p]]; p++; } vs.push(cur); });
     // 같은 스토어라도 분류(데코타일, 장판)가 다르면 단위가 달라서 따로 셈. 이름은 위 스토어별 표와 같은 형식
     const label = `${it.store} (${catOf(it)})`;
     const row = rows[label] = rows[label] || { h: new Array(24).fill(0), unit: unitLabel(it.key), total: 0, unk: 0, store: it.store, cat: catOf(it) };
-    for (let i = firstAtOrAfter(es, start); i + 1 < es.length; i++) {
-      const a = es[i].dt;
-      if (a >= end) break;
+    // 직접 제외하거나 수량을 바꾼 감소: 뺀 양을 그 조회 구간 판매에서 뺌 [[시각, 뺀 양]]
+    const exAt = [];
+    (adjIdx[it.key] || []).forEach((at) => {
+      const a = adjOf(it.key, at, 's');
+      const i = a ? ts.indexOf(at) : -1;
+      if (i < 1) return;
+      const d0 = rec[ts[i - 1]] - rec[at];
+      if (d0 > 0) exAt.push([at, d0 - adjCount(a, d0)]);
+    });
+    for (let j = 1; j < runs.length; j++) {
+      if (vs[j - 1] == null || vs[j] == null) continue;
+      const t = runs[j];
+      let d = vs[j - 1] - vs[j];
+      let man = false;
+      exAt.forEach(([at, x]) => { if (at > runs[j - 1] && at <= t) { d -= x; man = true; } });
+      if (d <= 0) continue;
+      // 판매가 생긴 구간 = 직전 정각 조회 ~ 이 조회. 시간대는 구간 시작 시각으로 정함
+      const a = toDate(runs[j - 1]);
+      if (a < start || a >= end) continue;
       const wd = a.getDay();
       if (dow === 'wd' && (wd === 0 || wd === 6)) continue;
       if (dow === 'we' && wd !== 0 && wd !== 6) continue;
-      const d = es[i].v - es[i + 1].v;
-      if (d <= 0) continue;
-      if (fl[es[i + 1].t] && !approved.has(evId(it.key, es[i + 1].t))) continue;
+      // 한 번에 500개 이상 또는 200박스(200m) 이상 줄면 재고를 고친 것으로 봄 (판매로 인정한 것만 넣음)
+      if (!man && (d >= DROP_RAW || isBig(it.key, d, DETECT.BIG_DROP)) && !approved.has(evId(it.key, t))) continue;
       const q = toBox(it.key, d);
-      if ((es[i + 1].dt - a) / 60000 > 90) { skipped++; row.unk += q; continue; }
+      if ((toDate(t) - a) / 60000 > 90) { skipped++; row.unk += q; continue; }
       row.h[a.getHours()] += q;
       row.total += q;
     }
@@ -2261,10 +2812,406 @@ function renderHeatmap(days, fn, storeWon) {
     html += `<tr><td class="hr-n" title="기간 판매 ${fmtNum(r.total + r.unk)}${r.unit} = 시간 확인 ${fmtNum(r.total)}${r.unit} + 시간 모름 ${fmtNum(r.unk)}${r.unit}">${idx + 1}. ${esc(nameOf(k))}<div class="hr-s">매출 ${fmtWonShort((storeWon[k] && storeWon[k].won) || 0)} · 합계 ${fmtNum(r.total + r.unk)}${r.unit}</div>${r.unk ? `<div class="hr-s">시간 모름 ${fmtNum(r.unk)}${r.unit}</div>` : ''}</td>${topCell(top[0], r, true)}${topCell(top[1], r)}${topCell(top[2], r)}<td class="hr-c hr-w"><div class="hr-h">${best}~${(best + 3) % 24}시</div><div class="hr-bar"><span style="width:${wPct}%"></span></div><div class="hr-s">${wPct}%</div></td></tr>`;
   });
   html += '</table>';
-  html += `<div class="small" style="margin-top:4px">기간은 위 매출 계산기와 같은 근무일 기준이라 합계가 같아요 (${fmtDT(start)} ~ ${fmtDT(end)}). 퍼센트는 시간을 아는 판매 중 비중이에요.${skipped ? ` 기록이 90분 넘게 비어 언제 팔렸는지 모르는 판매는 시간 모름으로 따로 적었어요 (컴퓨터 꺼짐 등).` : ''} 시간별 기록은 최근 15일치로 계산해요.</div>`;
+  html += `<div class="small" style="margin-top:4px">기간은 위 매출 계산기와 같은 근무일 기준이에요 (${fmtDT(start)} ~ ${fmtDT(end)}). 퍼센트는 시간을 아는 판매 중 비중이에요.${skipped ? ` 기록이 90분 넘게 비어 언제 팔렸는지 모르는 판매는 시간 모름으로 따로 적었어요 (컴퓨터 꺼짐 등).` : ''} 15일 지난 날은 재고가 바뀐 시각만 남긴 보관 기록으로 계산해서 위 계산기 합계와 조금 다를 수 있어요.</div>`;
   out.innerHTML = html;
 }
 
+// ---------------- 옵션별 판매량 추이 ----------------
+// 기본은 월별, 기록이 있는 전체 기간 (계산기 기간으로 바꿀 수 있음)
+// 월별은 고른 옵션을 쌓은 막대 (막대 위 숫자 = 고른 옵션 합계), 주별, 일별은 꺾은선
+// 아래 목록은 매출 계산기와 같은 스토어. 옵션명을 찾으면 모든 스토어에서 찾아서 찾은 옵션을 바로 그래프에 넣음
+// 판매량은 판매 인정, 직접 제외까지 반영한 값
+// 색은 색약도 구분되게 검증한 순서. 옵션을 고르는 동안 그 옵션 색은 안 바뀜 (다른 옵션을 빼도 그대로)
+const TR_COLORS = ['#257de0', '#f47230', '#00b894', '#f2a600', '#ee7fac', '#008a17', '#6a4ce2', '#ec4647'];
+const TR_MAX = 8;   // 그래프에 한 번에 넣는 옵션 수
+const TR_LIST = 20; // 목록에 처음 보이는 옵션 수
+let trSel = [];        // 고른 옵션 키
+let trSlot = {};       // { 옵션키: 색 번호 }
+let trAuto = true;     // 고른 옵션이 자동(많이 판 3개)인지. 직접 고르거나 찾으면 false
+let trScopeKey = null; // 계산기 스토어가 바뀌면 다시 자동으로
+let trShowAll = false; // 목록 전부 보기
+let trTable = false;   // 표로 보기
+let trAvg = false;     // 하루 평균으로 보기 (월별, 주별)
+let trState = null;    // 마지막 계산 결과 { B, unit, rows, scoped, byKey }
+let trLastW = 0;
+let trQTimer = null;
+// 옵션명 찾기: 띄어쓰기, -, _ 무시 (NPT-16332, NPT 16332, NPT16332 모두 같게)
+const trNorm = (s) => String(s || '').toLowerCase().replace(/[\s\-_]/g, '');
+const trQuery = () => trNorm((document.getElementById('trQ') || {}).value || '');
+const trMatch = (r, q) => trNorm(`${r.it.store} ${r.it.optionName || ''}`).includes(q);
+const trName = (r) => `${r.it.store} · ${r.it.optionName || ''}`;
+const trWord = (unit) => (unit === 'm' ? '달' : unit === 'w' ? '주' : '날');
+const trSumLabel = (unit) => (unit === 'm' ? '월 합계' : '주 합계');
+// 표 머리에 쓸 짧은 이름 (마지막 / 뒤)
+const trShort = (r) => { const n = r.it.optionName || r.it.store; const i = n.lastIndexOf(' / '); const v = i >= 0 ? n.slice(i + 3) : n; return v.length > 22 ? `${v.slice(0, 21)}…` : v; };
+function trPick(key) {
+  if (trSel.includes(key)) return true;
+  if (trSel.length >= TR_MAX) return false;
+  const used = new Set(trSel.map((k) => trSlot[k]));
+  let s = 0;
+  while (used.has(s)) s++;
+  trSlot[key] = s;
+  trSel.push(key);
+  return true;
+}
+function trUnpick(key) { trSel = trSel.filter((k) => k !== key); delete trSlot[key]; }
+// 근무일을 일별, 주별(월요일 시작), 월별 묶음으로 [{ k, label, sub, days, part, live }]
+function trBuckets(days, unit) {
+  const from = days[0], to = days[days.length - 1];
+  const multiYear = from.slice(0, 4) !== to.slice(0, 4);
+  const md = (s) => `${Number(s.slice(5, 7))}/${Number(s.slice(8))}`;
+  const B = [], idx = {};
+  days.forEach((d) => {
+    let k, start, end;
+    if (unit === 'd') { k = d; start = d; end = d; }
+    else if (unit === 'w') { const dt = toDate(d); dt.setDate(dt.getDate() - ((dt.getDay() + 6) % 7)); k = ymd(dt); start = k; end = addDays(k, 6); }
+    else { k = d.slice(0, 7); start = k + '-01'; end = ymd(new Date(Number(k.slice(0, 4)), Number(k.slice(5, 7)), 0)); }
+    let b = idx[k];
+    if (!b) {
+      const label = unit === 'm' ? (multiYear ? `${k.slice(2, 4)}.${Number(k.slice(5, 7))}` : `${Number(k.slice(5, 7))}월`) : md(k);
+      b = idx[k] = { k, unit, label, days: [], start, end };
+      B.push(b);
+    }
+    b.days.push(d);
+  });
+  // 기간 밖 근무일이 낀 묶음 = 일부만 들어감 (기록 시작 전이나 계산기 기간 밖)
+  const cut = (s, e) => { for (let d = s; d <= e; d = addDays(d, 1)) if ((d < from || d > to) && isWorkday(d)) return true; return false; };
+  B.forEach((b) => {
+    b.live = b.days.includes(currentDay);
+    b.part = b.unit !== 'd' && cut(b.start, b.end);
+    if (b.unit === 'd') b.sub = `${b.label} (${'일월화수목금토'[toDate(b.k).getDay()]})`;
+    else if (b.unit === 'w') b.sub = `${b.label} 주 · 근무일 ${b.days.length}일`;
+    else b.sub = `${b.k.slice(0, 4)}년 ${Number(b.k.slice(5, 7))}월 · 근무일 ${b.days.length}일`;
+    if (b.live) b.sub += ' · 진행중';
+    else if (b.part) b.sub += ' · 일부 기간';
+  });
+  return B;
+}
+// days: 계산기 기간, fnScope: 계산기 스토어
+function renderTrend(daysCalc, fnScope) {
+  const out = document.getElementById('trOut');
+  if (!out) return;
+  const range = document.getElementById('trRange').value;
+  const days = range === 'calc' ? daysCalc : Object.keys(dayData).sort();
+  if (!days.length) { trState = null; out.innerHTML = '<div class="small">이 기간에는 판매 기록이 없어요.</div>'; return; }
+  const unit = document.getElementById('trUnit').value;
+  const B = trBuckets(days, unit);
+  // 모든 옵션 계산 (옵션명 찾기는 모든 스토어), 목록 기본은 계산기 스토어만
+  const rows = [];
+  items.forEach((it) => {
+    const vals = new Array(B.length).fill(0);
+    let tot = 0;
+    B.forEach((b, bi) => b.days.forEach((d) => {
+      const v = dayData[d] && dayData[d][it.key];
+      if (!v) return;
+      const s = soldOf(it.key, v);
+      if (s > 0) { const x = toBox(it.key, s); vals[bi] += x; tot += x; }
+    }));
+    if (tot > 0) rows.push({ it, key: it.key, vals, tot, lb: unitLabel(it.key), scope: !!fnScope(it) });
+  });
+  rows.sort((a, b) => b.tot - a.tot || a.it.site - b.it.site);
+  const byKey = {};
+  rows.forEach((r) => { byKey[r.key] = r; });
+  trSel.slice().forEach((k) => { if (!byKey[k]) trUnpick(k); });
+  const scoped = rows.filter((r) => r.scope);
+  // 자동이면 지금 계산으로 많이 판 3개 (기록을 다 불러오면 순위가 바뀔 수 있어서 매번 다시 고름)
+  // 계산기 스토어를 바꾸면 다시 자동. 직접 고른 것, 찾은 것, 직접 다 끈 건 그대로 둠
+  if (trScopeKey !== calcScope) { if (trScopeKey !== null && !trQuery()) trAuto = true; trScopeKey = calcScope; }
+  if (trAuto && !trQuery()) { trSel = []; trSlot = {}; scoped.slice(0, 3).forEach((r) => trPick(r.key)); }
+  trState = { B, unit, rows, scoped, byKey };
+  trDraw();
+}
+// 계산기는 그대로 두고 추이만 다시 (묶기, 기간 바꿀 때)
+function trRerender() {
+  let from = document.getElementById('cFrom').value, to = document.getElementById('cTo').value;
+  if (from > to) [from, to] = [to, from];
+  renderTrend(Object.keys(dayData).filter((d) => d >= from && d <= to).sort(), calcFilter(calcScope));
+}
+// 옵션명을 찾으면 찾은 옵션(많이 판 순 8개까지)을 바로 그래프에
+function trApplyQuery() {
+  if (!trState) return;
+  const q = trQuery();
+  if (q) {
+    const m = trState.rows.filter((r) => trMatch(r, q));
+    if (m.length) { trSel = []; trSlot = {}; m.slice(0, TR_MAX).forEach((r) => trPick(r.key)); trAuto = false; }
+  }
+  trShowAll = false;
+  trDraw();
+}
+// 눈금 (0부터 깔끔한 간격)
+function trScale(max) {
+  if (!(max > 0)) max = 1;
+  const raw = max / 4;
+  const mag = Math.pow(10, Math.floor(Math.log10(raw)));
+  const nr = raw / mag;
+  const step = (nr <= 1 ? 1 : nr <= 2 ? 2 : nr <= 2.5 ? 2.5 : nr <= 5 ? 5 : 10) * mag;
+  return { step, top: Math.ceil(max / step - 1e-9) * step };
+}
+const trTick = (v) => (v >= 10000 ? `${fmtNum(v / 10000)}만` : fmtNum(v));
+function trGeom(B, W, max, bar) {
+  const H = bar ? 236 : 210, padL = 40, padR = bar ? 8 : 22, padT = bar ? 20 : 10, padB = bar ? 34 : 24;
+  const pw = W - padL - padR, ph = H - padT - padB;
+  const { step, top } = trScale(max);
+  const band = pw / B.length;
+  const xAt = bar ? (i) => padL + band * (i + 0.5) : (i) => padL + (B.length === 1 ? pw / 2 : (pw * i) / (B.length - 1));
+  const yAt = (v) => padT + ph - (ph * v) / top;
+  return { W, H, padL, padR, padT, padB, pw, ph, step, top, band, xAt, yAt, bar };
+}
+function trAxis(g) {
+  let s = '';
+  for (let i = 0; i * g.step <= g.top + 1e-9; i++) {
+    const v = i * g.step, y = g.yAt(v).toFixed(1);
+    s += `<line x1="${g.padL}" x2="${g.W - g.padR}" y1="${y}" y2="${y}" class="tr-grid${i ? '' : ' tr-base'}"/><text x="${g.padL - 6}" y="${(Number(y) + 3.5).toFixed(1)}" class="tr-yt">${trTick(v)}</text>`;
+  }
+  return s;
+}
+// 위쪽만 둥근 막대 조각
+function trRoundTop(x, y, w, h, r) {
+  if (!(r > 0)) return `M${x.toFixed(1)},${(y + h).toFixed(1)}V${y.toFixed(1)}H${(x + w).toFixed(1)}V${(y + h).toFixed(1)}Z`;
+  return `M${x.toFixed(1)},${(y + h).toFixed(1)}V${(y + r).toFixed(1)}Q${x.toFixed(1)},${y.toFixed(1)} ${(x + r).toFixed(1)},${y.toFixed(1)}H${(x + w - r).toFixed(1)}Q${(x + w).toFixed(1)},${y.toFixed(1)} ${(x + w).toFixed(1)},${(y + r).toFixed(1)}V${(y + h).toFixed(1)}Z`;
+}
+const TR_ARIA = '옵션별 판매량 추이 그래프. 좌우 화살표로 옮기면 값이 보여요';
+// 월별: 쌓은 막대, 막대 위 숫자 = 고른 옵션 합계. 진행중이거나 일부 기간인 달은 연하게
+function trBarSvg(group, B, g, tots) {
+  const { W, H, padT, ph, band, xAt, yAt } = g;
+  const bw = Math.min(24, Math.max(4, band * 0.56));
+  let s = `<svg class="tr-svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" tabindex="0" role="img" aria-label="${TR_ARIA}">`;
+  s += `<rect class="tr-band" x="0" y="${padT - 16}" width="${band.toFixed(1)}" height="${ph + 16}" visibility="hidden"/>`;
+  s += trAxis(g);
+  const every = Math.max(1, Math.ceil(30 / band));
+  B.forEach((b, i) => {
+    const x = xAt(i) - bw / 2;
+    const segs = group.map((r) => ({ r, v: r.disp[i] })).filter((o) => o.v > 0);
+    const dim = b.live || b.part;
+    let acc = 0;
+    segs.forEach((o, si) => {
+      const yb = yAt(acc);
+      acc += o.v;
+      const top = si === segs.length - 1;
+      const y1 = yAt(acc) + (top ? 0 : 1);
+      const y0 = yb - (si ? 1 : 0);
+      const h = Math.max(0.5, y0 - y1);
+      s += `<path d="${trRoundTop(x, y0 - h, bw, h, top ? Math.min(4, h, bw / 2) : 0)}" fill="${TR_COLORS[trSlot[o.r.key]]}"${dim ? ' fill-opacity="0.45"' : ''}/>`;
+    });
+    if (tots[i] > 0 && band >= 30) s += `<text x="${xAt(i).toFixed(1)}" y="${(yAt(tots[i]) - 5).toFixed(1)}" class="tr-cap">${fmtNum(tots[i])}</text>`;
+    if (i % every === 0 || i === B.length - 1) {
+      s += `<text x="${xAt(i).toFixed(1)}" y="${H - 18}" class="tr-xt">${esc(b.label)}</text>`;
+      if (dim) s += `<text x="${xAt(i).toFixed(1)}" y="${H - 6}" class="tr-xs">${b.live ? '진행중' : '일부'}</text>`;
+    }
+  });
+  s += `<rect class="tr-hit" x="${g.padL}" y="0" width="${g.pw.toFixed(1)}" height="${padT + ph + 4}" fill="transparent"/>`;
+  return s + '</svg>';
+}
+// 주별, 일별: 꺾은선
+function trLineSvg(group, B, g) {
+  const { W, H, padT, ph, xAt, yAt } = g;
+  let s = `<svg class="tr-svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" tabindex="0" role="img" aria-label="${TR_ARIA}">`;
+  s += trAxis(g);
+  // 날짜 글자가 겹치지 않게 건너뛰며 표시
+  const every = Math.max(1, Math.ceil(B.length / Math.max(2, Math.floor(g.pw / 42))));
+  const xs = [];
+  for (let i = 0; i < B.length; i += every) xs.push(i);
+  if (xs[xs.length - 1] !== B.length - 1 && B.length - 1 - xs[xs.length - 1] >= every * 0.6) xs.push(B.length - 1);
+  xs.forEach((i) => { s += `<text x="${xAt(i).toFixed(1)}" y="${H - 6}" class="tr-xt">${esc(B[i].label)}</text>`; });
+  group.forEach((r) => {
+    const c = TR_COLORS[trSlot[r.key]];
+    if (B.length > 1) s += `<polyline points="${r.disp.map((v, i) => `${xAt(i).toFixed(1)},${yAt(v).toFixed(1)}`).join(' ')}" fill="none" stroke="${c}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
+    const li = r.disp.length - 1;
+    s += `<circle cx="${xAt(li).toFixed(1)}" cy="${yAt(r.disp[li]).toFixed(1)}" r="4" fill="${c}" stroke="#fff" stroke-width="2"/>`;
+  });
+  s += `<line class="tr-cross" x1="0" x2="0" y1="${padT}" y2="${padT + ph}" visibility="hidden"/>`;
+  group.forEach((r) => { s += `<circle class="tr-hd" r="4" fill="${TR_COLORS[trSlot[r.key]]}" stroke="#fff" stroke-width="2" visibility="hidden"/>`; });
+  s += `<rect class="tr-hit" x="${g.padL - 8}" y="0" width="${(g.pw + 16).toFixed(1)}" height="${padT + ph + 4}" fill="transparent"/>`;
+  return s + '</svg>';
+}
+// 직전 묶음 대비 { p: 퍼센트, fair: 하루 평균으로 비교했는지 } (비교 못 하면 null)
+// 보이는 값(합계 또는 하루 평균) 기준. 합계로 볼 때 진행중이거나 일부 기간인 묶음이 끼면 하루 평균으로 비교
+function trChange(B, i, unit, tots, raws) {
+  if (!i) return null;
+  const fair = !(trAvg && unit !== 'd') && unit !== 'd' && (B[i].part || B[i].live || B[i - 1].part || B[i - 1].live);
+  const cur = fair ? raws[i] / B[i].days.length : tots[i];
+  const prev = fair ? raws[i - 1] / B[i - 1].days.length : tots[i - 1];
+  if (!(prev > 0)) return null;
+  return { p: Math.round(((cur - prev) / prev) * 100), fair };
+}
+const trPct = (c) => `${c.p > 0 ? '+' : ''}${c.p}%`;
+const trChangeText = (c, unit) => (c ? `${unit === 'm' ? '전월' : unit === 'w' ? '전주' : '전 근무일'} 대비 ${trPct(c)}${c.fair ? ' (하루 평균 기준)' : ''}` : '');
+// 그래프 위 설명창 (이름은 textContent 로)
+function trTipFill(tip, group, B, i, unit, tots, raws) {
+  tip.replaceChildren();
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+  tip.appendChild(el('div', 'tr-th', B[i].sub));
+  const lb = group[0].lb;
+  const avg = trAvg && unit !== 'd';
+  const sum = el('div', 'tr-tr');
+  sum.append(el('b', '', `${fmtNum(tots[i])}${lb}`), el('span', 'tr-tn', group.length > 1 ? (avg ? '고른 옵션 하루 평균 합계' : '고른 옵션 합계') : avg ? '하루 평균' : ''));
+  tip.appendChild(sum);
+  const extra = [];
+  const ch = trChangeText(trChange(B, i, unit, tots, raws), unit);
+  if (ch) extra.push(ch);
+  if (unit !== 'd') extra.push(avg ? `${trSumLabel(unit)} ${fmtNum(raws[i])}${lb}` : `하루 평균 ${fmtNum(raws[i] / B[i].days.length)}${lb}`);
+  if (extra.length) tip.appendChild(el('div', 'tr-sub2', extra.join(' · ')));
+  if (group.length > 1) {
+    group.slice().sort((a, b) => b.disp[i] - a.disp[i]).forEach((r) => {
+      const row = el('div', 'tr-tr');
+      const k = el('span', 'tr-key');
+      k.style.background = TR_COLORS[trSlot[r.key]];
+      row.append(k, el('b', '', `${fmtNum(r.disp[i])}${lb}`), el('span', 'tr-tn', trName(r)));
+      tip.appendChild(row);
+    });
+  } else tip.appendChild(el('div', 'tr-tn', trName(group[0])));
+}
+// 마우스(또는 손가락, 좌우 화살표)로 고른 달, 주, 날짜의 값
+function trBindHover(wrap, group, B, g, unit, tots, raws) {
+  const svg = wrap.querySelector('svg');
+  const tip = wrap.querySelector('.tr-tip');
+  const cross = svg.querySelector('.tr-cross');
+  const band = svg.querySelector('.tr-band');
+  const hds = [...svg.querySelectorAll('.tr-hd')];
+  let cur = -1;
+  const show = (i) => {
+    cur = i;
+    const x = g.xAt(i);
+    if (g.bar) { band.setAttribute('x', (x - g.band / 2).toFixed(1)); band.setAttribute('visibility', 'visible'); }
+    else {
+      cross.setAttribute('x1', x); cross.setAttribute('x2', x); cross.setAttribute('visibility', 'visible');
+      hds.forEach((c, j) => { c.setAttribute('cx', x); c.setAttribute('cy', g.yAt(group[j].disp[i])); c.setAttribute('visibility', 'visible'); });
+    }
+    trTipFill(tip, group, B, i, unit, tots, raws);
+    tip.hidden = false;
+    const scale = svg.getBoundingClientRect().width / g.W || 1;
+    const px = x * scale, off = g.bar ? (g.band * scale) / 2 + 4 : 12;
+    const ww = wrap.clientWidth, tw = tip.offsetWidth;
+    let left = px + off;
+    if (left + tw > ww) left = px - off - tw;
+    tip.style.left = `${Math.max(0, left)}px`;
+  };
+  const hide = () => {
+    cur = -1;
+    if (band) band.setAttribute('visibility', 'hidden');
+    if (cross) cross.setAttribute('visibility', 'hidden');
+    hds.forEach((c) => c.setAttribute('visibility', 'hidden'));
+    tip.hidden = true;
+  };
+  const idxAt = (clientX) => {
+    const r = svg.getBoundingClientRect();
+    const x = ((clientX - r.left) * g.W) / (r.width || g.W);
+    if (g.bar) return Math.max(0, Math.min(B.length - 1, Math.floor((x - g.padL) / g.band)));
+    let best = 0, bd = Infinity;
+    B.forEach((b, i) => { const d = Math.abs(g.xAt(i) - x); if (d < bd) { bd = d; best = i; } });
+    return best;
+  };
+  const hit = svg.querySelector('.tr-hit');
+  hit.addEventListener('pointermove', (e) => show(idxAt(e.clientX)));
+  hit.addEventListener('pointerdown', (e) => show(idxAt(e.clientX)));
+  hit.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') hide(); });
+  svg.addEventListener('keydown', (e) => {
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+    e.preventDefault();
+    show(Math.max(0, Math.min(B.length - 1, cur < 0 ? B.length - 1 : cur + (e.key === 'ArrowRight' ? 1 : -1))));
+  });
+  svg.addEventListener('focus', () => { if (cur < 0) show(B.length - 1); });
+  svg.addEventListener('blur', hide);
+}
+function trSpark(vals, color) {
+  const w = 64, h = 18, n = vals.length;
+  const max = Math.max(...vals) || 1;
+  const y = (v) => (h - 2 - (v / max) * (h - 4)).toFixed(1);
+  if (n === 1) return `<svg class="tr-spark" viewBox="0 0 ${w} ${h}" aria-hidden="true"><circle cx="${w / 2}" cy="${y(vals[0])}" r="2" fill="${color}"/></svg>`;
+  return `<svg class="tr-spark" viewBox="0 0 ${w} ${h}" aria-hidden="true"><polyline points="${vals.map((v, i) => `${((i * (w - 4)) / (n - 1) + 2).toFixed(1)},${y(v)}`).join(' ')}" fill="none" stroke="${color}" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/></svg>`;
+}
+// 표로 보기: 묶음마다 옵션별 판매량, 합계, 하루 평균, 직전 대비
+function trTableHtml(group, B, unit, tots, raws, lb) {
+  const sq = unit === 'm' ? ' sq' : '';
+  let html = `<div class="tr-tblwrap"><table class="calc-tbl"><tr><th>${unit === 'm' ? '월' : unit === 'w' ? '주' : '날짜'}</th>${group.map((r) => `<th title="${esc(trName(r))}"><span class="tr-key${sq}" style="background:${TR_COLORS[trSlot[r.key]]};margin-right:4px"></span>${esc(trShort(r))}</th>`).join('')}${group.length > 1 ? '<th>합계</th>' : ''}${unit !== 'd' ? '<th>하루 평균</th>' : ''}<th>${unit === 'm' ? '전월' : unit === 'w' ? '전주' : '전날'} 대비</th></tr>`;
+  B.forEach((b, i) => {
+    html += `<tr><td>${esc(b.unit === 'd' ? b.sub : b.label)}${b.live ? ' 진행중' : b.part ? ' 일부' : ''}</td>${group.map((r) => `<td>${r.vals[i] ? `${fmtNum(r.vals[i])}${esc(lb)}` : '-'}</td>`).join('')}${group.length > 1 ? `<td><b>${fmtNum(raws[i])}${esc(lb)}</b></td>` : ''}${unit !== 'd' ? `<td>${fmtNum(raws[i] / b.days.length)}${esc(lb)}</td>` : ''}<td>${(() => { const c = trChange(B, i, unit, tots, raws); return c ? `${trPct(c)}${c.fair ? ' <span class="small">하루 평균 기준</span>' : ''}` : '-'; })()}</td></tr>`;
+  });
+  const all = raws.reduce((a, v) => a + v, 0);
+  html += `<tr><th>합계</th>${group.map((r) => `<th>${fmtNum(r.tot)}${esc(lb)}</th>`).join('')}${group.length > 1 ? `<th>${fmtNum(all)}${esc(lb)}</th>` : ''}${unit !== 'd' ? '<th></th>' : ''}<th></th></tr></table></div>`;
+  return html;
+}
+function trDraw() {
+  const out = document.getElementById('trOut');
+  if (!out || !trState) return;
+  const { B, unit, rows, scoped, byKey } = trState;
+  if (!rows.length) { out.innerHTML = '<div class="small">이 기간에 판매가 있는 옵션이 없어요.</div>'; return; }
+  const W = Math.max(260, Math.floor(out.clientWidth || 488));
+  trLastW = W;
+  const bar = unit === 'm';
+  const avg = trAvg && unit !== 'd';
+  const sel = trSel.map((k) => byKey[k]).filter(Boolean).sort((a, b) => trSlot[a.key] - trSlot[b.key]);
+  sel.forEach((r) => { r.disp = avg ? r.vals.map((v, i) => v / B[i].days.length) : r.vals; });
+  const q = trQuery();
+  const found = q ? rows.filter((r) => trMatch(r, q)) : null;
+  let html = '';
+  if (found) {
+    const raw = document.getElementById('trQ').value.trim();
+    html += `<div class="tr-find">${found.length ? `"${esc(raw)}" 들어간 옵션 ${found.length}개 (모든 스토어)${found.length > TR_MAX ? ` 중 많이 판 ${TR_MAX}개를 그래프에 넣었어요` : ''}` : `"${esc(raw)}" 들어간 옵션 중 이 기간에 판매가 있는 게 없어요`}</div>`;
+  }
+  // 단위(박스, m)가 다르면 그래프를 따로 (한 그래프에 축은 하나)
+  const groups = {};
+  sel.forEach((r) => { (groups[r.lb] = groups[r.lb] || []).push(r); });
+  const gk = Object.keys(groups);
+  const info = {};
+  if (!sel.length) html += '<div class="small" style="margin:6px 0">아래 목록에서 옵션을 고르거나 옵션명을 찾으면 그래프가 나와요.</div>';
+  gk.forEach((lb, gi) => {
+    const g0 = groups[lb];
+    const tots = B.map((b, i) => g0.reduce((a, r) => a + r.disp[i], 0));
+    const raws = B.map((b, i) => g0.reduce((a, r) => a + r.vals[i], 0));
+    const max = bar ? Math.max(...tots) : Math.max(...g0.map((r) => Math.max(...r.disp)));
+    const g = trGeom(B, W, max, bar);
+    info[gi] = { lb, g, tots, raws };
+    html += `<div class="tr-unit">${avg ? '하루 평균 ' : ''}판매량 (${esc(lb)})${bar && g0.length > 1 ? ' · 막대 위 숫자는 고른 옵션 합계' : ''}</div><div class="tr-chart" data-g="${gi}">${bar ? trBarSvg(g0, B, g, tots) : trLineSvg(g0, B, g)}<div class="tr-tip" hidden></div></div>`;
+  });
+  if (sel.length) {
+    html += '<div class="tr-legend">' + sel.map((r) => `<div class="tr-lg"><span class="tr-key${bar ? ' sq' : ''}" style="background:${TR_COLORS[trSlot[r.key]]}"></span><span class="tr-nm" title="${esc(trName(r))}"><span class="tr-st">${esc(r.it.store)}</span>${esc(r.it.optionName || '')}</span><b>${fmtNum(r.tot)}${esc(r.lb)}</b><button type="button" data-tr-x="${esc(r.key)}" title="그래프에서 빼기" aria-label="그래프에서 빼기">×</button></div>`).join('') + '</div>';
+    const notes = [];
+    if (B.some((b) => b.live)) notes.push(unit === 'd' ? '진행중인 오늘은 마감 전이라 계속 늘어요' : avg ? `진행중인 ${trWord(unit)}은 지금까지 근무일로 나눈 하루 평균이에요` : `진행중인 ${trWord(unit)}은 아직 덜 쌓여서 낮아요. 하루 평균으로 보면 ${trWord(unit)}끼리 비교하기 좋아요`);
+    if (B.some((b) => b.part)) notes.push(avg ? `일부 기간만 있는 ${trWord(unit)}은 기록 있는 근무일로 나눈 평균이에요` : `기록 시작 전이나 기간 밖 날이 낀 ${trWord(unit)}은 일부만 들어가서 낮게 보여요`);
+    if (notes.length) html += `<div class="small tr-note">${notes.join(' · ')}</div>`;
+    if (trTable) gk.forEach((lb, gi) => { html += trTableHtml(groups[lb], B, unit, info[gi].tots, info[gi].raws, lb); });
+  }
+  html += `<div class="tr-tools"><span>${found ? `찾은 옵션 ${found.length}개 (모든 스토어)` : `판매 있는 옵션 ${scoped.length}개`} · 많이 판 순 · 그래프는 ${TR_MAX}개까지</span><button type="button" data-tr-top>상위 3개</button><button type="button" data-tr-none>모두 끄기</button>${sel.length && unit !== 'd' ? `<button type="button" data-tr-avg class="${avg ? 'on' : ''}">${avg ? `${trSumLabel(unit)}로 보기` : '하루 평균으로 보기'}</button>` : ''}${sel.length ? `<button type="button" data-tr-tbl class="${trTable ? 'on' : ''}">${trTable ? '표 닫기' : '표로 보기'}</button>` : ''}</div><div class="tr-list" id="trList"></div>`;
+  out.innerHTML = html;
+  trDrawList();
+  out.querySelectorAll('.tr-chart').forEach((ch) => { const f = info[Number(ch.dataset.g)]; trBindHover(ch, groups[f.lb], B, f.g, unit, f.tots, f.raws); });
+  out.querySelectorAll('[data-tr-x]').forEach((b) => b.addEventListener('click', () => { trUnpick(b.dataset.trX); trAuto = false; trDraw(); }));
+  out.querySelector('[data-tr-top]').addEventListener('click', () => { trSel = []; trSlot = {}; (found || scoped).slice(0, 3).forEach((r) => trPick(r.key)); trAuto = !found; trDraw(); });
+  out.querySelector('[data-tr-none]').addEventListener('click', () => { trSel = []; trSlot = {}; trAuto = false; trDraw(); });
+  const ab = out.querySelector('[data-tr-avg]');
+  if (ab) ab.addEventListener('click', () => { trAvg = !trAvg; trDraw(); });
+  const tb = out.querySelector('[data-tr-tbl]');
+  if (tb) tb.addEventListener('click', () => { trTable = !trTable; trDraw(); });
+}
+// 아래 옵션 목록 (체크하면 그래프에 들어감, 옵션마다 작은 추이선)
+function trDrawList() {
+  const box = document.getElementById('trList');
+  if (!box || !trState) return;
+  const q = trQuery();
+  const list = q ? trState.rows.filter((r) => trMatch(r, q)) : trState.scoped;
+  const shown = q || trShowAll ? list : list.slice(0, TR_LIST);
+  let html = shown.map((r) => {
+    const on = trSel.includes(r.key);
+    const c = on ? TR_COLORS[trSlot[r.key]] : '#9ca3af';
+    return `<label class="tr-row${on ? ' on' : ''}"><input type="checkbox" data-tr="${esc(r.key)}"${on ? ' checked' : ''}><span class="tr-key" style="background:${on ? c : 'transparent'}"></span><span class="tr-nm" title="${esc(trName(r))}"><span class="tr-st">${esc(r.it.store)}</span>${esc(r.it.optionName || '')}</span>${trSpark(r.vals, c)}<span class="tr-tot">${fmtNum(r.tot)}${esc(r.lb)}</span></label>`;
+  }).join('');
+  if (!list.length) html = `<div class="small" style="padding:8px">${q ? '찾는 옵션이 없어요. 이 기간에 판매가 없거나 옵션명이 달라요.' : '이 스토어는 이 기간에 판매가 있는 옵션이 없어요.'}</div>`;
+  if (!q && list.length > TR_LIST) html += `<button type="button" class="tr-more" data-tr-more>${trShowAll ? '접기' : `나머지 ${list.length - TR_LIST}개 더 보기`}</button>`;
+  box.innerHTML = html;
+  box.querySelectorAll('input[data-tr]').forEach((cb) => cb.addEventListener('change', () => {
+    const k = cb.dataset.tr;
+    if (cb.checked && !trPick(k)) { cb.checked = false; alert(`그래프에는 한 번에 ${TR_MAX}개까지 넣을 수 있어요. 위 목록에서 하나 빼고 다시 골라주세요.`); return; }
+    if (!cb.checked) trUnpick(k);
+    trAuto = false;
+    const st = box.scrollTop;
+    trDraw();
+    const nb = document.getElementById('trList');
+    if (nb) nb.scrollTop = st;
+  }));
+  const more = box.querySelector('[data-tr-more]');
+  if (more) more.addEventListener('click', () => { trShowAll = !trShowAll; trDrawList(); });
+}
 function renderCalc() {
   const out = document.getElementById('cOut');
   if (!out) return;
@@ -2314,7 +3261,7 @@ function renderCalc() {
       <div>일평균 판매량<b>${n ? fmtSums(Object.fromEntries(Object.entries(qty).map(([k, v]) => [k, v / n]))) : '0'}</b></div>
     </div>`;
   if (miss) html += `<div class="calc-warn">단가 기록이 없는 판매 ${miss}건은 매출에서 빠져 있어요. 탬퍼몽키 4.5 설치 후 다음 자동조회부터 단가가 채워져요.</div>`;
-  if (!n) { out.innerHTML = html + '<div class="small" style="margin-top:8px">이 기간에는 판매 기록이 없어요.</div>'; renderHeatmap(days, fn, {}); return; }
+  if (!n) { out.innerHTML = html + '<div class="small" style="margin-top:8px">이 기간에는 판매 기록이 없어요.</div>'; renderHeatmap(days, fn, {}); renderTrend(days, fn); return; }
   html += '<div class="calc-sec">날짜별</div><table class="calc-tbl"><tr><th>날짜</th><th>판매량</th><th>매출</th></tr>';
   rowsD.forEach(([d, q, w]) => { html += `<tr><td>${d.slice(5).replace('-', '/')} (${'일월화수목금토'[toDate(d).getDay()]})${d === currentDay ? ' 진행중' : ''}</td><td>${fmtSums(q)}</td><td>${fmtWonFull(w)}</td></tr>`; });
   html += '</table><div class="calc-sec">월별</div><table class="calc-tbl"><tr><th>월</th><th>근무일</th><th>판매량</th><th>매출</th><th>일평균</th></tr>';
@@ -2328,6 +3275,7 @@ function renderCalc() {
   }
   out.innerHTML = html;
   renderHeatmap(days, fn, stores);
+  renderTrend(days, fn);
 }
 (function initCalc() {
   const sel = document.getElementById('cScope');
@@ -2336,6 +3284,18 @@ function renderCalc() {
   document.getElementById('cFrom').addEventListener('change', renderCalc);
   document.getElementById('cTo').addEventListener('change', renderCalc);
   document.querySelectorAll('.calc button[data-q]').forEach((b) => b.addEventListener('click', () => calcSetRange(b.dataset.q)));
+})();
+(function initTrend() {
+  document.getElementById('trUnit').addEventListener('change', trRerender);
+  document.getElementById('trRange').addEventListener('change', trRerender);
+  const q = document.getElementById('trQ');
+  q.addEventListener('input', () => { clearTimeout(trQTimer); trQTimer = setTimeout(trApplyQuery, 350); });
+  q.addEventListener('keydown', (e) => { if (e.key === 'Enter') { clearTimeout(trQTimer); trApplyQuery(); } });
+  let t = null;
+  window.addEventListener('resize', () => {
+    clearTimeout(t);
+    t = setTimeout(() => { const o = document.getElementById('trOut'); if (trState && o && Math.abs(Math.floor(o.clientWidth || 488) - trLastW) > 8) trDraw(); }, 200);
+  });
 })();
 
 // ---------------- 기존 엑셀(네이버 판매량 예측) 양식용 설정 ----------------
@@ -2737,7 +3697,7 @@ async function loadApproved() {
 }
 
 async function loadData(isRefresh) {
-  const [latestF, historyF, active, appr, uo, fineText, namesText] = await Promise.all([
+  const [latestF, historyF, active, appr, uo, fineText, namesText, adj] = await Promise.all([
     fetchRepoFile('data/latest.json'),
     fetchRepoFile('data/history.json'),
     loadActiveProducts(),
@@ -2745,13 +3705,17 @@ async function loadData(isRefresh) {
     loadUnitOverride(),
     fetchRepoFile('data/history_fine.json').then((f) => f.text).catch(() => ''),
     fetchRepoFile('data/option_names.json').then((f) => f.text).catch(() => ''),
+    loadAdjust(),
   ]);
   try { optNames = namesText ? JSON.parse(namesText) || {} : {}; } catch (e) { optNames = {}; }
   restockCache = null;
   unitOverride = uo;
   if (!saving) approved = appr;
+  if (!saving && adj) setAdjust(adj);
   const latest = JSON.parse(latestF.text);
   historyData = JSON.parse(historyF.text);
+  histFirst = {};
+  Object.keys(historyData).forEach((key) => { const ks = Object.keys(historyData[key] || {}); if (ks.length) histFirst[key] = ks.reduce((m, t) => (t < m ? t : m)); });
   // 전체(정시) 조회 최근 시각은 10분 조회를 합치기 전에 history.json 기준으로 구함
   let hourTs = '';
   Object.values(historyData).forEach((rec) => { Object.keys(rec || {}).forEach((t) => { if (t > hourTs) hourTs = t; }); });
@@ -2799,7 +3763,7 @@ async function loadData(isRefresh) {
   sendUnitsToTracker();
   Object.keys(sheetKeyCache).forEach((k) => delete sheetKeyCache[k]);
   Object.keys(fullRecCache).forEach((k) => delete fullRecCache[k]);
-  Object.keys(incCache).forEach((k) => delete incCache[k]); Object.keys(incBigCache).forEach((k) => delete incBigCache[k]); Object.keys(fullSortedCache).forEach((k) => delete fullSortedCache[k]);
+  Object.keys(incCache).forEach((k) => delete incCache[k]); Object.keys(incBigCache).forEach((k) => delete incBigCache[k]); Object.keys(incExCache).forEach((k) => delete incExCache[k]); Object.keys(fullSortedCache).forEach((k) => delete fullSortedCache[k]);
   // 사이트 옵션 순서: products.txt 상품 순서 → 상품 안에서는 옵션이 처음 기록된 순서(사이트 순서)
   const optIdx = {};
   items.forEach((it, i) => { optIdx[it.key] = i; });
@@ -2838,6 +3802,7 @@ async function loadData(isRefresh) {
   document.getElementById('sheetBtn').disabled = false;
   renderSheetPanel();
   renderAll();
+  preloadArchives();
 }
 
 document.getElementById('search').addEventListener('input', renderAll);
@@ -2877,12 +3842,20 @@ loadData().catch((err) => {
 // 탬퍼몽키가 깔린 관리용 컴퓨터인지 확인
 setTimeout(() => sendToTracker({ type: 'ping' }), 300);
 setTimeout(() => { if (!bridgeOk) sendToTracker({ type: 'ping' }); }, 2000);
-// 1분마다 판매 인정 내역만 가볍게 다시 읽어서 다른 컴퓨터에서 바꾼 내용 반영
+// 1분마다 판매 인정 내역(편집 가능한 컴퓨터는 직접 제외·수량 바꾼 내역도)만 가볍게 다시 읽어서 다른 컴퓨터에서 바꾼 내용 반영
 setInterval(async () => {
   if (saving || !items.length || document.hidden) return;
-  const appr = await loadApproved();
+  const [appr, adj] = await Promise.all([loadApproved(), ghToken ? loadAdjust() : null]);
   if (saving) return;
-  if (JSON.stringify([...appr].sort()) !== JSON.stringify([...approved].sort())) { approved = appr; renderAll(); }
+  let changed = false;
+  if (JSON.stringify([...appr].sort()) !== JSON.stringify([...approved].sort())) { approved = appr; changed = true; }
+  if (adj && JSON.stringify(adj) !== JSON.stringify(adjust)) {
+    setAdjust(adj);
+    [incCache, incBigCache, incExCache].forEach((c) => Object.keys(c).forEach((k) => delete c[k]));
+    buildDayData(new Date());
+    changed = true;
+  }
+  if (changed) renderAll();
 }, 60 * 1000);
 // 10분마다 최신 데이터로 자동 새로고침 (두 컴퓨터 화면이 계속 같게)
 setInterval(() => { loadData(true).catch(() => {}); }, 10 * 60 * 1000);

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         스마트스토어 판매량 추적기
 // @namespace    competitor-stock-tracker
-// @version      6.1
+// @version      6.4
 // @description  상품페이지가 스스로 불러오는 옵션별 재고 데이터를 읽어서 옵션 단위로 판매추정을 깃허브에 자동 기록
 // @match        https://smartstore.naver.com/*/products/*
 // @match        https://brand.naver.com/*/products/*
@@ -35,7 +35,25 @@
     } catch (e) { return typed || ''; }
   }
   const GITHUB_TOKEN = keepSecret('saved_github_token', GITHUB_TOKEN_INPUT);
-  const NTFY_TOPIC = keepSecret('saved_ntfy_topic', NTFY_TOPIC_INPUT);
+  // Ver6.3: 알림 이름을 ntfy 가 받는 모양으로 정리. https://ntfy.sh/이름, ntfy.sh/이름 처럼 주소째 넣었거나
+  // 따옴표, 띄어쓰기, 줄바꿈이 섞이면 ntfy 가 400 으로 거절해서 알림이 하나도 안 감 → 이름만 남김
+  function cleanTopic(raw) {
+    let t = String(raw || '').trim().replace(/^["']+|["']+$/g, '').trim();
+    if (t.includes('/')) { const parts = t.split('/').filter((x) => x.trim()); t = parts.length ? parts[parts.length - 1] : ''; }
+    t = t.split('?')[0].split('#')[0];
+    return t.replace(/[^-_A-Za-z0-9]/g, '');
+  }
+  const NTFY_TOPIC = cleanTopic(keepSecret('saved_ntfy_topic', NTFY_TOPIC_INPUT));
+  // Ver6.1: 어느 브라우저에서 도는지 (크롬이 막히면 auto_run.ps1 이 엣지·웨일로 빠진 상품을 다시 조회)
+  // Ver6.4: 로그인 화면, 상품 탭 알림에서도 쓰려고 맨 위로 옮김
+  const BROWSER = /Whale\//.test(navigator.userAgent) ? 'whale' : /Edg\//.test(navigator.userAgent) ? 'edge' : 'chrome';
+  const BROWSER_KO = { chrome: '크롬', edge: '엣지', whale: '웨일' }[BROWSER];
+  // 알림이 안 갔을 때 이유 (대시보드 휴대폰 알림 테스트, 상태 점검에 보여줌)
+  let lastNotifyErr = '';
+  function noteNotifyErr(e) {
+    lastNotifyErr = e;
+    try { GM_setValue('last_notify_err', { t: Date.now(), e }); } catch (x) { /* 무시 */ }
+  }
 
   const DAY_START_HOUR = 7;  // 하루 시작 (07:00 ~ 다음날 07:00)
   const SPLIT_HOUR = 16;     // 감소가 시작된 기록이 07~15시면 2타임(오후물량, 08~16시 조회), 16시~다음날 06시면 1타임(아침물량, 17~07시 조회)
@@ -57,12 +75,52 @@
           headers: { 'Content-Type': 'application/json' },
           data: JSON.stringify({ topic: NTFY_TOPIC, title, message, priority: 5, tags: ['warning'] }),
           timeout: 8000,
-          onload: (r) => resolve(r.status >= 200 && r.status < 300),
-          onerror: () => resolve(false),
-          ontimeout: () => resolve(false),
+          onload: (r) => {
+            const ok = r.status >= 200 && r.status < 300;
+            if (!ok) noteNotifyErr(`상태 ${r.status} ${String(r.responseText || '').slice(0, 120)}`.trim());
+            resolve(ok);
+          },
+          onerror: () => { noteNotifyErr('ntfy.sh 연결 실패 (이 컴퓨터 인터넷이나 보안 프로그램이 막는지 확인)'); resolve(false); },
+          ontimeout: () => { noteNotifyErr('ntfy.sh 응답 없음 (8초)'); resolve(false); },
         });
       } catch (e) { resolve(false); }
     });
+  }
+  // ---------------- Ver6.4: 크롬이 막히는 순간 바로 알림 ----------------
+  // 크롬 정시 조회가 막히면(네이버 접속 불가·보안 확인 화면, 10분 안에 5번 실패해서 쉬기 시작, 로그인 풀림)
+  // 그 자리에서 바로 알림을 보내고 '엣지로 대체해서 조회합니다'를 붙임
+  // (크롬 조회가 끝나면 auto_run.ps1 이 빠진 상품을 엣지로 다시 조회하고, 그 결과는 '네이버 백업 조회 (엣지)' 알림으로 따로 옴)
+  // 같은 막힘으로 알림이 여러 번 가지 않게 1시간에 한 번만 보냄
+  // 이번 시간에 엣지가 먼저 돌았고 크롬은 엣지가 놓친 상품만 다시 보는 중(크롬이 백업)이면 엣지 대체 알림은 안 보냄
+  const BLOCK_ALERT_GAP_MS = 60 * 60000;
+  const EDGE_TAKEOVER = '엣지로 대체해서 조회합니다.';
+  function nowHm() {
+    const d = new Date();
+    return `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  }
+  async function chromeIsBackupNow() {
+    if (!GITHUB_TOKEN) return false;
+    try {
+      const r = await Promise.race([getJsonFile('data/collector.json'), new Promise((res) => setTimeout(() => res(null), 6000))]);
+      const e = r && r.content && r.content.edge;
+      // 엣지가 이번 시간 조회를 먼저 맡았으면(빠진 상품 채우기가 아님) 그 조회 번호(시작 시각)가 55분 안쪽
+      return !!(e && !e.fill && e.run && Date.now() - Number(e.run) * 1000 < 55 * 60000);
+    } catch (x) { return false; }
+  }
+  async function chromeBlockAlert(what, url) {
+    const now = Date.now();
+    let last = 0, quiet = 0;
+    try { last = GM_getValue('alert_at_block', 0) || 0; quiet = GM_getValue('block_quiet_until', 0) || 0; } catch (e) { /* 무시 */ }
+    if (now - last < BLOCK_ALERT_GAP_MS || now < quiet) return false;
+    // 같이 실패한 다른 탭이 또 보내지 않게 먼저 표시
+    try { GM_setValue('alert_at_block', now); } catch (e) { /* 무시 */ }
+    if (await chromeIsBackupNow()) {
+      try { GM_setValue('alert_at_block', last); GM_setValue('block_quiet_until', now + 25 * 60000); } catch (e) { /* 무시 */ }
+      return false;
+    }
+    const ok = await notifyPhone('크롬 조회 막힘 · 엣지로 대체', `${nowHm()} 크롬 자동조회 중 ${what}.\n${EDGE_TAKEOVER}\n${url}`);
+    if (!ok) { try { GM_setValue('alert_at_block', last); } catch (e) { /* 무시 */ } }
+    return ok;
   }
   // Ver5.3: 상품 하나만 로그인을 요구하는 경우(성인 인증, 회원 전용, 판매 중지 등)에는 그 상품만 6시간 건너뜀
   // 서로 다른 상품 3개가 15분 안에 로그인 화면으로 가면 그때만 진짜 로그인 풀림으로 보고 전체 1시간 쉼
@@ -124,14 +182,20 @@
       } catch (e) { /* 무시 */ }
       console.log('[판매량추적] 네이버 로그인 화면으로 넘어감, 1시간 자동조회 쉼');
       if (already) { done(); return; }
-      setTimeout(done, 9000); // 알림이 늦어도 9초 뒤에는 닫음
-      notifyPhone('네이버 로그인 풀림', `${hm} 네이버가 자동조회를 로그인 화면으로 보냈어요. 수집 PC 크롬에서 네이버 로그인(로그인 상태 유지) 후 대시보드에서 쉬기 풀기를 눌러주세요. 그전까지 1시간마다 다시 시도해요.`).then(done);
+      setTimeout(done, 15000); // 알림이 늦어도 15초 뒤에는 닫음
+      // Ver6.4: 크롬 정시 조회면 '엣지로 대체해서 조회합니다'를 붙임 (10분 조회나 크롬이 백업으로 돌던 중이면 예전 그대로)
+      (BROWSER === 'chrome' && h === '#autotrack' ? chromeIsBackupNow().then((b) => !b) : Promise.resolve(false))
+        .then((sub) => (sub
+          ? notifyPhone('네이버 로그인 풀림 · 엣지로 대체', `${hm} 네이버가 크롬 자동조회를 로그인 화면으로 보냈어요.\n${EDGE_TAKEOVER}\n수집 PC 크롬에서 네이버 로그인(로그인 상태 유지) 후 대시보드에서 쉬기 풀기를 눌러주세요. 그전까지 크롬은 1시간마다 다시 시도해요.`)
+          : notifyPhone('네이버 로그인 풀림', `${hm} 네이버가 자동조회를 로그인 화면으로 보냈어요. 수집 PC 크롬에서 네이버 로그인(로그인 상태 유지) 후 대시보드에서 쉬기 풀기를 눌러주세요. 그전까지 1시간마다 다시 시도해요.`)))
+        .then(done, done);
     }
     return;
   }
 
   // 대시보드 페이지에서는 '판매로 인정' 저장만 대신 해줌 (이 스크립트가 깔린 컴퓨터만 인정 가능)
-  const isDashboard = window.location.hostname === `${GITHUB_OWNER}.github.io`;
+  // Ver6.2: 2번 프로그램(competitor-stock-2) 대시보드에서는 동작 안 함
+  const isDashboard = window.location.hostname === `${GITHUB_OWNER}.github.io` && window.location.pathname.startsWith(`/${GITHUB_REPO}/`);
   const urlMatch = window.location.pathname.match(/^\/([^/]+)\/products\/(\d+)/);
   if (!urlMatch && !isDashboard) return;
   const storeSlug = urlMatch ? urlMatch[1] : '';
@@ -188,14 +252,24 @@
       GM_setValue(`${fineMode ? 'ffail' : 'fail'}_${productNo}`, { t: Date.now(), url: window.location.href.replace(/#.*$/, ''), k, r });
     } catch (e) { /* 무시 */ }
   }
-  function recordFail() {
+  function recordFail(paused) {
     if (!autoMode || keepMode) return Promise.resolve();
     const now = Date.now();
     const fr = failReason();
     const url = window.location.href.replace(/#.*$/, '');
     markFail(fr.k, fr.r);
     console.log('[판매량추적] 조회 실패:', fr.r, url);
-    if (fr.k === 'down' || fr.k === 'captcha') {
+    const blocked = fr.k === 'down' || fr.k === 'captcha';
+    // Ver6.4: 크롬 정시 조회는 막히는 순간 바로 '엣지로 대체해서 조회합니다' 알림 (10분 안에 5번 실패해서 쉬기 시작할 때도)
+    if (BROWSER === 'chrome' && !fineMode) {
+      if (!blocked && !paused) return Promise.resolve();
+      const what = blocked ? `${fr.r}이 떴어요` : `10분 안에 스마트스토어 상품 ${BLOCK_FAILS}개가 재고를 못 받았어요 (마지막 이유: ${fr.r})`;
+      const sent = chromeBlockAlert(what, url)
+        .then((ok) => { if (ok && blocked) { try { GM_setValue('alert_at_' + fr.k, Date.now()); } catch (e) { /* 무시 */ } } })
+        .catch(() => {});
+      return Promise.race([sent, new Promise((r) => setTimeout(r, 15000))]);
+    }
+    if (blocked) {
       let last = 0;
       try { last = GM_getValue('alert_at_' + fr.k, 0) || 0; } catch (e) { /* 무시 */ }
       if (now - last > 60 * 60000) {
@@ -222,13 +296,13 @@
       } else {
         console.log('[판매량추적] 재시도해도 데이터 없음, 탭 닫기');
         try { sessionStorage.removeItem('autotrack_retry'); } catch (e) { /* 무시 */ }
-        noteSmartstoreFail();
+        const paused = noteSmartstoreFail();
         finished = true;
-        recordFail().then(closeAutoTab);
+        recordFail(paused).then(closeAutoTab);
       }
     }, 15000);
     // 혹시 멈춰도 30초 뒤에는 닫기 (예전 3분)
-    setTimeout(() => { if (!finished && !handled) { noteSmartstoreFail(); finished = true; recordFail().then(closeAutoTab); } }, 30000);
+    setTimeout(() => { if (!finished && !handled) { const paused = noteSmartstoreFail(); finished = true; recordFail(paused).then(closeAutoTab); } }, 30000);
   }
 
   // ---------------- 날짜 계산 ----------------
@@ -241,8 +315,9 @@
   // (막혀 있을 때 계속 접속해서 제한이 길어지는 걸 막으려고). brand.naver.com 링크와 10분 조회는 영향 없음
   const isSmartstore = window.location.hostname === 'smartstore.naver.com';
   const BLOCK_FAILS = 5, BLOCK_WINDOW_MS = 10 * 60000, BLOCK_PAUSE_MS = 30 * 60000;
+  // Ver6.4: 방금 쉬기를 시작했으면 true (크롬 막힘 알림에 씀)
   function noteSmartstoreFail() {
-    if (!autoMode || fineMode || !isSmartstore) return;
+    if (!autoMode || fineMode || !isSmartstore) return false;
     try {
       const now = Date.now();
       const times = (GM_getValue('ss_fail_times', []) || []).filter((x) => now - x < BLOCK_WINDOW_MS);
@@ -252,8 +327,10 @@
         GM_setValue('ss_block_until', now + BLOCK_PAUSE_MS);
         GM_setValue('ss_fail_times', []);
         console.log('[판매량추적] 스마트스토어 연속 실패, 30분 동안 스마트스토어 자동조회 쉼');
+        return true;
       }
     } catch (e) { /* 무시 */ }
+    return false;
   }
   // Ver6.0: 자동조회 탭이 열렸다는 표시 → 정리 페이지가 '열렸는데 결과 없는 상품'을 셀 수 있음
   if (autoMode && !fineMode && !keepMode && productNo) {
@@ -375,7 +452,8 @@
   // 상품별 환산값 { 상품번호: 몇 개가 1박스(또는 1m)인지 } 대시보드가 넘겨준 값을 저장해 두고 씀
   let unitMap = {};
   try { unitMap = GM_getValue('unitMap', {}) || {}; } catch (e) { /* 무시 */ }
-  const unitDivOf = (key) => Number(unitMap[String(key).split('_')[1]]) || 1;
+  // 옵션만 따로 정한 단위(옵션키)가 있으면 그걸 먼저, 없으면 링크(상품번호) 단위
+  const unitDivOf = (key) => Number(unitMap[key]) || Number(unitMap[String(key).split('_')[1]]) || 1;
   const isBig = (key, n, lim) => n / unitDivOf(key) >= lim;
 
   // 전체 기록에서 수동변경 의심 감소를 찾음
@@ -805,9 +883,7 @@
   // 이번 시간 조회 결과 정리 알림 (Ver6.0)
   // 1) 탭이 열렸는데 결과가 없는 상품이 3개 이상  2) 결과 상품 수가 평소(지난 하루 최대)보다 10% 넘게 적음  3) 결과 0개
   // 이 중 하나라도 걸리면 휴대폰 알림. 이유는 상품마다 남긴 실패 기록(fail_상품번호)으로 정리
-  // Ver6.1: 어느 브라우저에서 도는지 (크롬이 막히면 auto_run.ps1 이 엣지·웨일로 빠진 상품을 다시 조회)
-  const BROWSER = /Whale\//.test(navigator.userAgent) ? 'whale' : /Edg\//.test(navigator.userAgent) ? 'edge' : 'chrome';
-  const BROWSER_KO = { chrome: '크롬', edge: '엣지', whale: '웨일' }[BROWSER];
+  // (BROWSER, BROWSER_KO 는 Ver6.4부터 맨 위에 있음)
   async function reportRun(startAt, okIds, uploadErr, opt) {
     opt = opt || {};
     const now = Date.now();
@@ -844,7 +920,8 @@
       if (!opened.length) lines.push('· 상품 탭이 하나도 안 열렸어요 (작업 스케줄러, 크롬, 탬퍼몽키 확인)');
       else if (low && missing.length < best - ok.size) lines.push(`· 탭이 안 열린 상품도 있어요 (${best - ok.size - missing.length}개 정도, 크롬이 느려졌거나 멈춤)`);
       missing.slice(0, 4).forEach((no) => { if (fails[no]) lines.push(`  ${fails[no].url.replace(/^https:\/\//, '')}`); });
-      if (opt.run) lines.push('빠진 상품은 엣지·웨일이 설정돼 있으면 곧 다시 조회하고 결과를 따로 알려줘요');
+      // Ver6.4: 크롬 정시 조회면 '엣지로 대체해서 조회합니다'
+      if (opt.run) lines.push(BROWSER === 'chrome' ? `빠진 상품은 ${EDGE_TAKEOVER} 결과는 따로 알려줘요` : '빠진 상품은 엣지·웨일이 설정돼 있으면 곧 다시 조회하고 결과를 따로 알려줘요');
     }
     try { GM_setValue('last_report', { t: now, ok: ok.size, opened: opened.length, missing: missing.length, best, lines, reasons: cnt }); } catch (e) { /* 무시 */ }
     if (!lines.length) return;
@@ -1037,7 +1114,7 @@
         let skip = {};
         try { skip = GM_getValue('login_skip', {}) || {}; } catch (e) { /* 무시 */ }
         const skipList = Object.values(skip).filter((x) => x && x.until > Date.now());
-        reply({ type: 'pong', token: GITHUB_TOKEN, loginBlockAt: lb, loginBlockUntil: lu, loginSkip: skipList, trackerVersion: '6.1' });
+        reply({ type: 'pong', token: GITHUB_TOKEN, loginBlockAt: lb, loginBlockUntil: lu, loginSkip: skipList, trackerVersion: '6.4' });
         return;
       }
       if (m.type === 'diag') {
@@ -1049,12 +1126,12 @@
           if (k.startsWith('fail_') || k.startsWith('ffail_')) { const x = GM_getValue(k); if (x && now - x.t < 3 * 3600000) fails.push(Object.assign({ no: k }, x)); }
           if (k.startsWith('open_')) { const t = GM_getValue(k, 0); if (now - t < 3 * 3600000) opens.push(t); }
         });
-        reply({ type: 'diagResult', v: '6.1', lastReport: GM_getValue('last_report', null), lastReportSent: GM_getValue('last_report_sent', null), ssBlockUntil: GM_getValue('ss_block_until', 0), loginBlockUntil: GM_getValue('login_block_until', 0), alertAt: { down: GM_getValue('alert_at_down', 0), captcha: GM_getValue('alert_at_captcha', 0) }, pending: pendingKeys().length, runCounts: GM_getValue('run_counts', []), fails, opensCount: opens.length, oldFailLog: (GM_getValue('fail_log', []) || []).filter((x) => now - x.t < 6 * 3600000) });
+        reply({ type: 'diagResult', v: '6.4', lastReport: GM_getValue('last_report', null), lastReportSent: GM_getValue('last_report_sent', null), notifyErr: GM_getValue('last_notify_err', null), ssBlockUntil: GM_getValue('ss_block_until', 0), loginBlockUntil: GM_getValue('login_block_until', 0), alertAt: { down: GM_getValue('alert_at_down', 0), captcha: GM_getValue('alert_at_captcha', 0) }, pending: pendingKeys().length, runCounts: GM_getValue('run_counts', []), fails, opensCount: opens.length, oldFailLog: (GM_getValue('fail_log', []) || []).filter((x) => now - x.t < 6 * 3600000) });
         return;
       }
       if (m.type === 'testNotify') {
         const ok = await notifyPhone('알림 테스트', '판매량 추적 수집 PC에서 보낸 테스트 알림이에요. 이게 보이면 로그인 풀림 알림도 이렇게 와요.');
-        reply({ type: 'notifyResult', ok, hasTopic: !!NTFY_TOPIC });
+        reply({ type: 'notifyResult', ok, hasTopic: !!NTFY_TOPIC, err: ok ? '' : (lastNotifyErr || (NTFY_TOPIC ? '' : '알림 이름 없음')) });
         return;
       }
       if (m.type === 'flushNow') {
@@ -1076,7 +1153,7 @@
         // Ver5.4: 탬퍼몽키 편집 화면을 열지 않고 대시보드에서 연결 코드(토큰)·알림 이름을 넣음
         try {
           const t = String(m.token || '').trim();
-          const n = String(m.topic || '').trim();
+          const n = cleanTopic(m.topic);
           if (t) GM_setValue('saved_github_token', t);
           if (n) GM_setValue('saved_ntfy_topic', n);
           reply({ type: 'secretsSaved', ok: !!t || !!n });
@@ -1126,7 +1203,7 @@
         }
       }
     });
-    reply({ type: 'pong', token: GITHUB_TOKEN, trackerVersion: '6.1' });
+    reply({ type: 'pong', token: GITHUB_TOKEN, trackerVersion: '6.4' });
     return;
   }
 
