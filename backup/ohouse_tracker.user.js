@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         오늘의집 판매량 추적기
 // @namespace    ohouse-stock-tracker
-// @version      2.0
+// @version      2.1
 // @description  오늘의집 상품 옵션별 재고를 매시간 읽어서 판매추정을 깃허브 ohouse 폴더에 기록 (네이버용 추적기와 따로 동작)
 // @match        https://store.ohou.se/*
 // @match        https://ds4eqm-lgtm.github.io/competitor-stock/ohouse/*
@@ -296,8 +296,25 @@
     }
   }
 
+  // Ver2.1: 쿠폰 정보(이름, 정확한 할인율)를 못 읽은 쿠폰은 할인액 ÷ 판매가로 할인율을 어림함
+  // 예전에는 처음 본 옵션 하나로 정해서, 10원짜리 샘플 옵션이 먼저 걸리면 12% 쿠폰 할인액이 1원으로 잘려 10%로 틀리게 남았음
+  // → 1000원 이상 옵션 중 가장 높게 나온 할인율을 씀 (원 단위로 잘리거나 최대 할인 한도에 걸리면 실제보다 낮게만 나오니까)
+  //   1000원 이상 옵션을 아직 못 봤으면 지금까지 본 옵션 중 가장 비싼 옵션으로 어림. m.rp = 어림에 쓴 판매가
+  function guessRate(m, price, amt) {
+    if (!(price > 0 && amt > 0)) return;
+    if (m.dt === 'FIXED_RATE' && m.r && m.rp == null) return; // 쿠폰 정보로 읽은 정확한 할인율은 그대로
+    const r = Math.round((amt / price) * 100);
+    const good = price >= 1000;
+    const wasGood = (m.rp || 0) >= 1000;
+    if (!m.r || !m.rp || (good && !wasGood) || (!good && !wasGood && price > m.rp) || (good && wasGood && r > m.r)) {
+      m.r = r;
+      m.rp = price;
+    }
+  }
+
   // entry = { channelId, productNo, storeName, productName, nowKey, today, options: [{id, name, stock, price}] }
-  async function uploadEntries(entries, couponInfo) {
+  // ciMeta = 쿠폰 정보 읽은 결과 { login, got, tried, http, shape } (쿠폰 이름을 왜 못 읽는지 promos.json _meta.ci 에 남김)
+  async function uploadEntries(entries, couponInfo, ciMeta) {
     if (!entries.length) return;
     const runStart = {}; // { 상품번호: 지금 걸린 쿠폰이 처음 보인 시각 } 새 쿠폰 시작일 채우기용
     const now = new Date();
@@ -386,7 +403,7 @@
         if (!m.last || en.nowKey > m.last) m.last = en.nowKey;
         m.stores[en.storeName] = 1;
         m.pids[en.productNo] = 1;
-        if (!m.r && opt.price > 0 && amt > 0) m.r = Math.round((amt / opt.price) * 100);
+        guessRate(m, opt.price, amt);
       })));
       Object.entries(couponInfo || {}).forEach(([id, c]) => {
         const m = pr.coupons[id] || (pr.coupons[id] = { first: stamp, seen: stamp, stores: {}, pids: {} });
@@ -398,8 +415,11 @@
         if (m.end && c.end && c.end > m.end) (m.ext = m.ext || []).push({ at: stamp, from: m.end, to: c.end });
         const { pids: _p, stores: _s, ...rest } = c;
         Object.assign(m, rest);
+        if (c.r) delete m.rp; // 쿠폰 정보로 읽은 정확한 할인율
       });
+      const prevCi = (pr._meta && pr._meta.ci) || {};
       pr._meta = { last: stamp };
+      if (ciMeta) pr._meta.ci = { at: stamp, login: ciMeta.login, got: ciMeta.got || 0, tried: ciMeta.tried || 0, http: ciMeta.http || {}, shape: ciMeta.shape || '', okAt: (ciMeta.got > 0 ? stamp : prevCi.okAt) || '' };
       return pr;
     }, `오늘의집 쿠폰 기록 ${stamp}`);
   }
@@ -413,7 +433,8 @@
     const prods = [];
     const seen = new Set();
     entries.forEach((en) => { if (!seen.has(en.productNo)) { seen.add(en.productNo); prods.push({ pid: en.productNo, store: en.storeName, price: (en.options[0] && en.options[0].price) || 0 }); } });
-    let login = true, got = 0;
+    let login = true, got = 0, tried = 0, shape = '';
+    const http = {}; // { 응답코드: 횟수 } 쿠폰 목록 응답
     for (let i = 0; i < prods.length; i++) {
       const p = prods[i];
       if (say) say(`쿠폰 확인 중 ${i + 1}/${prods.length}`);
@@ -429,9 +450,12 @@
           }
         }
         const r = await fetch(`${base}/api/goods/${p.pid}/coupons${p.price ? `?price=${p.price}` : ''}`, { credentials: 'include', cache: 'no-store', headers: { Accept: 'application/json' } });
+        tried++;
+        http[r.status] = (http[r.status] || 0) + 1;
         if (r.status === 401) { login = false; break; }
         if (r.ok) {
           const j = await r.json();
+          if (!shape) shape = Object.keys(j || {}).slice(0, 8).join(',');
           (j.sections || []).forEach((sec) => (sec.coupons || []).forEach((c) => {
             const id = String(c.couponMoldId || '');
             if (!id) return;
@@ -455,7 +479,7 @@
       } catch (e) { /* 다음 상품 */ }
       await sleep(500 + Math.random() * 600);
     }
-    return { info, login, got };
+    return { info, login, got, tried, http, shape };
   }
 
   // ---------------- 상품 목록, 단위 읽기 (products.txt, units.json) ----------------
@@ -634,10 +658,16 @@
         try { ci = await readCouponInfo(entries, (t) => say(t + note)); } catch (e) { /* 쿠폰 정보 없이 계속 */ }
         const note2 = note + (ci.login ? '' : '\n쿠폰 종료일은 오늘의집 로그인이 돼 있어야 읽혀요 (이 크롬에서 오늘의집 로그인 필요)');
         if (!ci.login) notifyPhone('오늘의집 로그인 풀림', `${hmNow()} 수집 PC 크롬의 오늘의집 로그인이 풀려서 쿠폰 이름, 종료일을 못 읽어요. 재고, 판매량 조회는 계속 돼요. 수집 PC에서 오늘의집 로그인해 주세요.`, 'oh_login', 6 * 3600000);
+        // Ver2.1: 로그인은 됐다는데 쿠폰이 걸린 상품에서 쿠폰 이름을 하나도 못 읽으면 (예전엔 조용히 넘어갔음) 하루 한 번 알림
+        const plansOn = entries.some((en) => en.options.some((o) => (o.plans || []).length));
+        if (ci.login && !ci.got && plansOn) {
+          const hs = Object.entries(ci.http || {}).map(([k, n]) => `${k} ${n}번`).join(', ') || '응답 없음';
+          notifyPhone('오늘의집 쿠폰 이름 못 읽음', `${hmNow()} 쿠폰이 걸린 상품은 있는데 쿠폰 이름, 종료일을 하나도 못 읽었어요 (쿠폰 목록 응답 ${hs}). 할인율은 가격으로 어림해서 표시해요. 수집 PC 크롬에서 오늘의집 로그인 상태를 확인해 주세요.`, 'oh_coupon_info', 24 * 3600000);
+        }
         say(`${entries.length}개 상품 깃허브에 올리는 중...` + note2);
         let ok = false, lastErr = '';
         for (let attempt = 1; attempt <= 3 && !ok; attempt++) {
-          try { await uploadEntries(entries, ci.info); ok = true; } catch (e) {
+          try { await uploadEntries(entries, ci.info, ci); ok = true; } catch (e) {
             lastErr = (e && e.message) || String(e);
             say(`업로드 실패 ${attempt}/3: ${lastErr}`);
             if (attempt < 3) await sleep(30000);
@@ -771,7 +801,7 @@
       // 네이버 추적기가 넘겨주는 휴대폰 알림 이름 저장
       if (m && m.from === 'cs-tracker' && m.type === 'ntfyTopic' && m.topic) { try { if (GM_getValue('saved_ntfy_topic', '') !== m.topic) GM_setValue('saved_ntfy_topic', String(m.topic)); } catch (e) { /* 무시 */ } return; }
       if (!m || m.from !== 'oh-dashboard') return;
-      if (m.type === 'ping') { reply({ type: 'pong', token: GITHUB_TOKEN, trackerVersion: '2.0', hasTopic: !!ntfyTopic() }); return; }
+      if (m.type === 'ping') { reply({ type: 'pong', token: GITHUB_TOKEN, trackerVersion: '2.1', hasTopic: !!ntfyTopic() }); return; }
       if (m.type === 'setSecrets') {
         try {
           const t = String(m.token || '').trim();
