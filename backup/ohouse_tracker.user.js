@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         오늘의집 판매량 추적기
 // @namespace    ohouse-stock-tracker
-// @version      2.1
+// @version      2.2
 // @description  오늘의집 상품 옵션별 재고를 매시간 읽어서 판매추정을 깃허브 ohouse 폴더에 기록 (네이버용 추적기와 따로 동작)
 // @match        https://store.ohou.se/*
 // @match        https://ds4eqm-lgtm.github.io/competitor-stock/ohouse/*
@@ -296,22 +296,6 @@
     }
   }
 
-  // Ver2.1: 쿠폰 정보(이름, 정확한 할인율)를 못 읽은 쿠폰은 할인액 ÷ 판매가로 할인율을 어림함
-  // 예전에는 처음 본 옵션 하나로 정해서, 10원짜리 샘플 옵션이 먼저 걸리면 12% 쿠폰 할인액이 1원으로 잘려 10%로 틀리게 남았음
-  // → 1000원 이상 옵션 중 가장 높게 나온 할인율을 씀 (원 단위로 잘리거나 최대 할인 한도에 걸리면 실제보다 낮게만 나오니까)
-  //   1000원 이상 옵션을 아직 못 봤으면 지금까지 본 옵션 중 가장 비싼 옵션으로 어림. m.rp = 어림에 쓴 판매가
-  function guessRate(m, price, amt) {
-    if (!(price > 0 && amt > 0)) return;
-    if (m.dt === 'FIXED_RATE' && m.r && m.rp == null) return; // 쿠폰 정보로 읽은 정확한 할인율은 그대로
-    const r = Math.round((amt / price) * 100);
-    const good = price >= 1000;
-    const wasGood = (m.rp || 0) >= 1000;
-    if (!m.r || !m.rp || (good && !wasGood) || (!good && !wasGood && price > m.rp) || (good && wasGood && r > m.r)) {
-      m.r = r;
-      m.rp = price;
-    }
-  }
-
   // entry = { channelId, productNo, storeName, productName, nowKey, today, options: [{id, name, stock, price}] }
   // ciMeta = 쿠폰 정보 읽은 결과 { login, got, tried, http, shape } (쿠폰 이름을 왜 못 읽는지 promos.json _meta.ci 에 남김)
   async function uploadEntries(entries, couponInfo, ciMeta) {
@@ -403,7 +387,7 @@
         if (!m.last || en.nowKey > m.last) m.last = en.nowKey;
         m.stores[en.storeName] = 1;
         m.pids[en.productNo] = 1;
-        guessRate(m, opt.price, amt);
+        // Ver2.2: 할인율은 계산하지 않음. 오늘의집 쿠폰 목록(받은 쿠폰 창)에 뜨는 할인율만 아래 쿠폰 정보에서 넣음
       })));
       Object.entries(couponInfo || {}).forEach(([id, c]) => {
         const m = pr.coupons[id] || (pr.coupons[id] = { first: stamp, seen: stamp, stores: {}, pids: {} });
@@ -415,7 +399,7 @@
         if (m.end && c.end && c.end > m.end) (m.ext = m.ext || []).push({ at: stamp, from: m.end, to: c.end });
         const { pids: _p, stores: _s, ...rest } = c;
         Object.assign(m, rest);
-        if (c.r) delete m.rp; // 쿠폰 정보로 읽은 정확한 할인율
+        delete m.rp; // (2.1에서 쓰던 어림 표시, 이제 안 씀)
       });
       const prevCi = (pr._meta && pr._meta.ci) || {};
       pr._meta = { last: stamp };
@@ -801,7 +785,7 @@
       // 네이버 추적기가 넘겨주는 휴대폰 알림 이름 저장
       if (m && m.from === 'cs-tracker' && m.type === 'ntfyTopic' && m.topic) { try { if (GM_getValue('saved_ntfy_topic', '') !== m.topic) GM_setValue('saved_ntfy_topic', String(m.topic)); } catch (e) { /* 무시 */ } return; }
       if (!m || m.from !== 'oh-dashboard') return;
-      if (m.type === 'ping') { reply({ type: 'pong', token: GITHUB_TOKEN, trackerVersion: '2.1', hasTopic: !!ntfyTopic() }); return; }
+      if (m.type === 'ping') { reply({ type: 'pong', token: GITHUB_TOKEN, trackerVersion: '2.2', hasTopic: !!ntfyTopic() }); return; }
       if (m.type === 'setSecrets') {
         try {
           const t = String(m.token || '').trim();

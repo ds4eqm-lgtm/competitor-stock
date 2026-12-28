@@ -2702,7 +2702,9 @@ function promoBars() {
       const endDay = couponEndDay(c);
       const to = active ? (endDay && endDay >= today ? endDay : today) : lastDay;
       for (let d = from; d <= to; d = addDays1(d, 1)) covered.add(d);
-      const rate = c.r ? `${c.r}%` : '';
+      // 할인율은 오늘의집 쿠폰 창(받은 쿠폰)에 뜨는 그대로 씀 (예 12%). 예전에 쿠폰 정보를 못 읽었던 쿠폰만 가격 기록으로 본 값이 남아 있음
+      const fromOh = !!(c.amt || c.dt);
+      const rate = c.amt ? String(c.amt) : (c.r ? `${c.r}%` : '');
       // 쿠폰 이름에서 스토어명, 할인율, '쿠폰' 글자를 빼서 짧게 (예: 오세일 원데이)
       const short = String(c.t || '').replace(/주식회사\s*/g, '').replace(new RegExp(store.replace(/주식회사\s*/g, '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'g'), '').replace(/\d+%/g, '').replace(/쿠폰/g, '').replace(/\s+/g, ' ').trim();
       const ext = Array.isArray(c.ext) && c.ext.length ? c.ext : null;
@@ -2711,7 +2713,7 @@ function promoBars() {
       const endT = c.end ? toDate(c.end) : (() => { const x = toDate(c.last); x.setHours(x.getHours() + 1); return x; })();
       const durH = (endT - toDate(seen)) / 3600000;
       const flash = durH <= 30 || /오늘만|반짝|원데이|타임/.test(c.t || '');
-      bars.push({ store, kind: 'coupon', flash, rate: Number(c.r) || 0, short, gk: flash ? 'flash' : `p|${short}|${Number(c.r) || 0}`, ext: !!ext, from, to, real: active ? today : lastDay, label: `${flash ? '⚡ ' : ''}${store} ${rate} ${short}`.replace(/\s+/g, ' ').trim(), tip: `${store} · ${c.t || '상품쿠폰'} ${rate}${c.max ? ` · 최대 ${fmtWonFull(c.max)}` : ''}${c.min > 1 ? ` · ${fmtWonFull(c.min)} 이상` : ''}${extTxt}\n${md(from)} ~ ${md(to)}${active ? (endDay ? ` (종료 ${c.end.replace('T', ' ')}, ${leftText(c.end)})` : ' (진행중, 종료일 모름)') : ' (종료)'}`, id });
+      bars.push({ store, kind: 'coupon', flash, rate: Number(c.r) || 0, short, gk: flash ? 'flash' : `p|${short}|${Number(c.r) || 0}`, ext: !!ext, from, to, real: active ? today : lastDay, label: `${flash ? '⚡ ' : ''}${store} ${rate} ${short}`.replace(/\s+/g, ' ').trim(), tip: `${store} · ${c.t || '상품쿠폰'} ${rate}${rate && !fromOh ? ' (오늘의집 쿠폰 정보를 못 읽은 때라 가격으로 본 할인율)' : ''}${c.max ? ` · 최대 ${fmtWonFull(c.max)}` : ''}${c.min > 1 ? ` · ${fmtWonFull(c.min)} 이상` : ''}${extTxt}\n${md(from)} ~ ${md(to)}${active ? (endDay ? ` (종료 ${c.end.replace('T', ' ')}, ${leftText(c.end)})` : ' (진행중, 종료일 모름)') : ' (종료)'}`, id });
     });
     // 2) 가격 기록으로 본 쿠폰, 판매가 인하 (날짜별)
     const keys = its.map((it) => it.key);
